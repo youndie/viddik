@@ -1,7 +1,7 @@
 # viddik
 
 [![ktlint](https://img.shields.io/badge/ktlint%20code--style-%E2%9D%A4-FF4081.svg)](https://ktlint.github.io/)
-[![kotlin](https://img.shields.io/badge/Kotlin-2.4.20-blue?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![kotlin](https://img.shields.io/badge/Kotlin-2.5.0-blue?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![maven central](https://img.shields.io/maven-central/v/io.github.youndie.viddik/viddik-gradle-plugin?label=maven%20central&color=40c14a)](https://central.sonatype.com/namespace/io.github.youndie.viddik)
 [![API Docs](https://img.shields.io/badge/docs-Dokka-blue?logoColor=white)](https://youndie.github.io/viddik/)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -48,12 +48,12 @@ dependencyResolutionManagement {
 // build.gradle.kts of the module that holds the fixtures
 plugins {
     id("com.google.devtools.ksp") version "<KSP_VERSION>" // must match your Kotlin compiler version
-    id("io.github.youndie.viddik") version "0.8.0"
+    id("io.github.youndie.viddik") version "0.9.0"
 }
 ```
 
 That is the whole setup: the plugin adds the dependencies, the KSP processor and the tasks, with the
-names your module's shape needs. viddik 0.7 works with Compose Multiplatform 1.12, Kotlin 2.4 and
+names your module's shape needs. viddik 0.9 works with Compose Multiplatform 1.13, Kotlin 2.5 and
 JDK 21. Options, compatibility and the setup without the plugin: [docs/configuration.md](docs/configuration.md).
 
 ## How it compares

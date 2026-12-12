@@ -18,7 +18,12 @@ plugins {
 kotlin {
     android {
         namespace = "io.github.youndie.viddik.android.capture"
-        compileSdk = 37
+        compileSdk {
+            version =
+                release(37) {
+                    minorApiLevel = 1
+                }
+        }
         minSdk = 24
         // The file-name rule is the one thing here that can be judged without a device.
         withHostTest {}

@@ -38,13 +38,14 @@ import androidx.compose.ui.draw.blur as uiBlur
  * Skia's path rasterizer — geometry moves by ~1e-6 px, which is nothing — so a large difference means
  * the mechanism engaged, and no difference means it did not.
  */
-private val probeStyle =
+private val probeStyle: TextStyle by lazy {
     TextStyle(
         fontSize = 18.sp,
         color = Color.Black,
         fontFamily = ViddikFontFamily,
         platformStyle = ViddikPlatformTextStyle,
     )
+}
 
 class ViddikStableGlyphsTest {
     @Test

@@ -26,7 +26,11 @@ val viddikVersion: String =
 kotlin {
     android {
         namespace = "io.github.youndie.viddik.samples"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) {
+                minorApiLevel = 1
+            }
+        }
         minSdk = 24
     }
 

@@ -103,7 +103,7 @@ public abstract class ViddikDeclarationsTransform : TransformAction<TransformPar
     override fun transform(outputs: TransformOutputs) {
         val input = artifact.get().asFile
         val out = outputs.dir(input.name.removeSuffix(".jar") + "-declarations")
-        val write = { path: String, bytes: ByteArray ->
+        val write: (String, ByteArray) -> Unit = { path, bytes ->
             DeclarationSnapshot.ofEntry(path, bytes)?.let { snapshot ->
                 File(out, path).apply { parentFile.mkdirs() }.writeBytes(snapshot)
             }

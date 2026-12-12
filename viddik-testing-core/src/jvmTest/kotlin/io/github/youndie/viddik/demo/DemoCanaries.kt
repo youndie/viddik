@@ -54,13 +54,14 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 //  - the ones that carry viddikStableGlyphs() are the mechanisms measured to be holes. Removing it is
 //    how you check the canary can still fail; RerootingCanaryTest pins that on one machine.
 
-private val canaryText =
+private val canaryText: TextStyle by lazy {
     TextStyle(
         fontSize = 15.sp,
         color = Color.Black,
         fontFamily = ViddikFontFamily,
         platformStyle = ViddikPlatformTextStyle,
     )
+}
 
 @Composable
 private fun CanaryLabel(modifier: Modifier = Modifier) {

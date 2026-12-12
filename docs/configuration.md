@@ -113,13 +113,14 @@ captured frame as `NoSuchMethodError` or `IllegalAccessError`.
 
 | viddik | Compose Multiplatform | Kotlin |
 |---|---|---|
+| 0.9 | 1.13 | 2.5 |
 | 0.2 – 0.8 | 1.12 | 2.4 |
 | 0.1 | 1.11 | 2.4 |
 
 viddik 0.7 and later need JDK 21 to build against: the artifacts and the plugin are published for it, and an
 older toolchain fails resolution with "No matching variant". An Android consumer of
-`viddik-annotations` needs `compileSdk = 37`, which Compose Multiplatform 1.12 requires of everything
-that depends on it. Which version brought which feature is in the
+`viddik-annotations` needs `compileSdk` 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`),
+which Compose Multiplatform 1.13 requires of everything that depends on it. Which version brought which feature is in the
 [release notes](https://github.com/youndie/viddik/releases).
 
 ## Declaring the dependencies by hand

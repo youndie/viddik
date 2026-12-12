@@ -79,7 +79,7 @@ signal working, not a flake.
 While iterating on viddik itself, downstream consumers resolve `io.github.youndie.viddik:viddik-*` via
 `mavenLocal()` — after any change here, `publishToMavenLocal` before rebuilding them (the other two
 sources, Central and `wip`, are under "Consumers"). Versions are bumped by hand in `gradle.properties`
-(plain `version`, currently `0.8.1` — the head names the next release, see "Publishing");
+(plain `version`, currently `0.9.0` — the head names the next release, see "Publishing");
 Gradle/consumers cache by exact version+build hash so a republish under the same version is picked up
 by build cache invalidation, not by version diffing — if a consumer's build looks stale after a
 republish, `--no-build-cache` or bump the version.
@@ -101,16 +101,11 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
   - **`applyDefaultHierarchyTemplate()` is called explicitly**, because the root `gradle.properties`
     sets `kotlin.mpp.applyDefaultHierarchyTemplate=false`. Without it `kotlin.sourceSets.names` has no
     `iosMain` and the two iOS targets have nowhere to share an actual.
-  - **`compileIosMainKotlinMetadata` runs with `-Werror` off**, and only that task. The catalog has
-    `compose-multiplatform = 1.12.0` and `compose-material3 = 1.12.0-alpha03` — material3 has no
-    version on the stable line — and the two lines disagree about lifecycle: `compose.ui` depends on
-    the `org.jetbrains.androidx.lifecycle` fork, material3 alpha has moved to real
-    `androidx.lifecycle`. Both publish klibs with the same `unique_name`, the shared metadata
-    compilation loads both, and Kotlin has no flag to silence just that warning
-    (`-Xklib-duplicated-unique-name-strategy` picks a winner, it does not stop the message). Invisible
-    on JVM and Android, which is why nothing noticed until the iOS targets arrived; inert here,
-    because this module names no lifecycle API. The per-target compilations keep `-Werror`. The
-    exception removes itself when material3 gets a version matching `compose-multiplatform`.
+  - **`*KotlinMetadata` runs with `-Werror` again** (previously suppressed through 0.8 while
+    `compose-multiplatform` was on 1.12 and `compose-material3` on `1.12.0-alpha03`, whose
+    `org.jetbrains.androidx.lifecycle` vs `androidx.lifecycle` klibs collided by `unique_name` on
+    `compileIosMainKotlinMetadata`). Both converged on `1.13.0`, so the scoped `-Werror` exception
+    in `viddik-annotations` and `viddik-showroom` is gone.
   - `ViddikScreenshot` (`annotations/ViddikScreenshot.kt`) — the marker annotation (`name`, `group`,
     `width`, `height`, `darkVariant`, `tolerancePercent`, `captureAtMillis`). Every size parameter defaults to `UNSPECIFIED`
     (`Int.MIN_VALUE`, in `ViddikComponent.kt`) rather than to its old literal, because KSP substitutes
@@ -175,8 +170,7 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     dependency reason recorded above: `androidx.activity` brings AndroidX's own KMP `lifecycle` and
     `savedstate`, whose klibs collide by `unique_name` with the `org.jetbrains.androidx` forks
     Compose Multiplatform ships. Confining it to `androidMain` of this module keeps it off the iOS
-    metadata classpath; the same scoped `-Werror` exception as in annotations covers what material3
-    contributes on its own.
+    metadata classpath.
   - `ViddikShowroomActivity` (androidMain) — abstract `ComponentActivity`, one `components` override.
     `ViddikShowroomUIViewController` (iosMain) — a `ComposeUIViewController` factory, PascalCase by
     Compose Multiplatform convention with ktlint's `function-naming` suppressed for it.
@@ -615,10 +609,14 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
       table checksums plus `head.checkSumAdjustment` (fonts load fine without valid checksums in
       practice, but DirectWrite is the one backend known to care). Public on purpose: consumers
       bundling their own font need it as much as the bundled Roboto does.
-    - `viddikTypography(base: Typography = Typography())` — rebuilds all 15 Material3 text styles
-      from `base` with `ViddikFontFamily` + `ViddikPlatformTextStyle` applied. Lowercase name
-      deliberately (ktlint's `function-naming` rule flags PascalCase for anything not annotated
-      `@Composable`, and this isn't one — the `.editorconfig` exception only covers `@Composable`).
+    - `viddikTypography(base: Typography? = null)` — rebuilds all 15 Material3 text styles
+      from `base` (defaulting to `Typography()`) with `ViddikFontFamily` + `ViddikPlatformTextStyle`
+      applied. Both `ViddikPlatformTextStyle` and `viddikTypography` call
+      `registerSkikoComposeImplementation()` before touching `PlatformParagraphStyle` or
+      `Typography()` so fixtures and tests can construct styles before a Compose scene starts.
+      Lowercase name deliberately (ktlint's `function-naming` rule flags PascalCase for anything not
+      annotated `@Composable`, and this isn't one — the `.editorconfig` exception only covers
+      `@Composable`).
     - Typography can't be forced onto a fixture from outside — `CaptureEngine` renders whatever
       `content()` the fixture passes in, and if that fixture calls its own `MaterialTheme(typography =
       ...)`, that always wins over anything provided further out. So every consumer calls
@@ -1410,10 +1408,26 @@ Do **not** pin skiko to reconcile a mismatch. It isn't declared here at all — 
 with `compose.ui` and its version is chosen by CMP. Holding it back gets past the `Matrix44` error and
 straight into the `ComposeScene` one, because the coupling is to the Compose API, not only to skiko.
 
-CMP 1.12 also raised the Android floor: `viddik-annotations` compiles against `compileSdk = 37`, and
-so must any Android consumer of it. Its own goldens were unaffected — the committed PNGs, recorded
-against 1.11, verify byte-identical against 1.12 (checked against a deliberately corrupted golden to
+CMP 1.12 also raised the Android floor: `viddik-annotations` compiled against `compileSdk = 37`, and
+so had to any Android consumer of it. Its own goldens were unaffected — the committed PNGs, recorded
+against 1.11, verified byte-identical against 1.12 (checked against a deliberately corrupted golden to
 confirm the comparison was live, not vacuous).
+
+The 1.12 → 1.13 port (viddik 0.9.0, alongside Kotlin 2.5.0, AGP 9.5.3, Gradle 9.8.2):
+
+- **Skiko runtime registries moved to explicit startup registration.** In CMP 1.13,
+  `PlatformParagraphStyle.<clinit>` reads `PlatformTextRegistry`, which is only populated once
+  `registerSkikoComposeImplementation()` runs (inside `SkikoComposeUiTest.runTest`). Any top-level or
+  pre-scene `ViddikPlatformTextStyle` / `viddikTypography()` evaluation throws
+  `IllegalStateException: No Compose UI text implementation is registered` and poisons
+  `PlatformParagraphStyle` for the JVM fork. `ViddikFonts.kt` calls the idempotent
+  `registerSkikoComposeImplementation()` before initializing either, and `viddikTypography` takes
+  `base: Typography? = null` so the default `Typography()` isn't evaluated before registration.
+- **`runAndroidComposeUiTest` takes `ComposeUiTestConfig`** in `ViddikAndroidCapture.kt`.
+- **Android floor raised to `compileSdk` 37.1** (`compileSdk { version = release(37) { minorApiLevel = 1 } }`),
+  and AGP 9.5.3 `ExtractAnnotations` requires the Gradle daemon JVM to match toolchain 25
+  (`gradle/gradle-daemon-jvm.properties` moved `21` → `25`).
+- Committed goldens verify unchanged against 1.13 on Windows (both standalone and `-PsceneReuse=true`).
 
 ## Publishing (`io.github.youndie.sborka.publish`)
 
@@ -1426,15 +1440,15 @@ at `https://reposilite.kotlin.website/snapshots`. `REPOSILITE_USER` / `REPOSILIT
 Gradle properties; CI passes them as `ORG_GRADLE_PROJECT_*` environment variables, which Gradle maps
 to properties on its own.
 
-**The version is the plain `version` key** in `gradle.properties` (`0.8.1`) — `viddik.version` was one
+**The version is the plain `version` key** in `gradle.properties` (`0.9.0`) — `viddik.version` was one
 more name for the same thing — and `-PVERSION` wins over it when given. That is the whole difference
 between the three channels:
 
 | | version | how |
 |---|---|---|
-| `wip` snapshots | `0.8.1.<run number>` | push to `main`, `publish-viddik-snapshot.yaml` (`determine-version`) |
+| `wip` snapshots | `0.9.0.<run number>` | push to `main`, `publish-viddik-snapshot.yaml` (`determine-version`) |
 | Maven Central | `0.8.0`, the last release | dispatch `central.yaml` in `youndie/sborka`, version given there |
-| `~/.m2` | `0.8.1` | `./gradlew publishToMavenLocal`, no credentials |
+| `~/.m2` | `0.9.0` | `./gradlew publishToMavenLocal`, no credentials |
 
 **The head names the next release, not the last one.** In Maven's ordering (and Renovate's) `X.Y.Z.N`
 sorts *above* `X.Y.Z`, so a head left on a released number publishes builds that rank above the
@@ -1456,7 +1470,7 @@ plainly: the run appears in sborka's Actions tab rather than in this repository'
 
 ```bash
 gh workflow run central.yaml --repo youndie/sborka \
-  -f repository=youndie/viddik -f ref=main -f version=0.8.1 \
+  -f repository=youndie/viddik -f ref=main -f version=0.9.0 \
   -f runner=ubuntu-latest -f konan-cache=true -f gate=true
 ```
 
@@ -1495,7 +1509,7 @@ one a given consumer is wired for is in its own `settings.gradle.kts`:
   which does not look at Central unless told to) and `google()` beside the second, for the
   `androidx.*` artifacts Compose Multiplatform's desktop variants pull in.
 - **`wip`** (`https://reposilite.kotlin.website/snapshots`, read is anonymous) — every push to `main`
-  as `<head>.<run number>` (`0.8.1.<run number>` now). This is where a version lives while it is
+  as `<head>.<run number>` (`0.9.0.<run number>` now). This is where a version lives while it is
   being tried out in a consumer before it is worth a release. Such a build sorts above the release of
   the same head, so a consumer on one is not offered that release as an upgrade: moving it to Central
   is a hand edit.

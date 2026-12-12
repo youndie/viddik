@@ -1,6 +1,8 @@
 package io.github.youndie.viddik.core
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.FontHinting
 import androidx.compose.ui.text.FontRasterizationSettings
@@ -131,8 +133,12 @@ public val ViddikFontFamily: FontFamily by lazy {
 //   AntiAlias + None hinting, no path rasterization:   0.82%-8.66% (worse — mask AA differs per OS)
 //   AntiAlias + None hinting + normalized metrics + path rasterization: 0.000% on 6 of 8 fixtures
 //     (byte-identical PNGs), 3 px within channel tolerance on the 7th, font fallback on the 8th
-@OptIn(ExperimentalTextApi::class)
+@OptIn(ExperimentalTextApi::class, InternalComposeUiApi::class)
 public val ViddikPlatformTextStyle: PlatformTextStyle by lazy {
+    // Compose 1.13 initializes Skiko text/graphics registries lazily when a scene/test starts,
+    // while PlatformParagraphStyle's class initializer reads PlatformTextRegistry immediately.
+    // Registering here (idempotent) lets fixtures and tests build styles before a scene opens.
+    registerSkikoComposeImplementation()
     PlatformTextStyle(
         spanStyle = null,
         paragraphStyle =
@@ -156,22 +162,31 @@ public val ViddikPlatformTextStyle: PlatformTextStyle by lazy {
 // it. A project that already ships its own font file should keep using it and run the bytes through
 // normalizeVerticalMetrics() instead — substituting Roboto into a golden of a UI that doesn't use
 // Roboto is worse than useless.
-public fun viddikTypography(base: Typography = Typography()): Typography =
-    Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        displayMedium = base.displayMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        displaySmall = base.displaySmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        headlineLarge = base.headlineLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+@OptIn(InternalComposeUiApi::class)
+public fun viddikTypography(base: Typography? = null): Typography {
+    registerSkikoComposeImplementation()
+    val resolved = base ?: Typography()
+    return Typography(
+        displayLarge =
+            resolved.displayLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        displayMedium =
+            resolved.displayMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        displaySmall =
+            resolved.displaySmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        headlineLarge =
+            resolved.headlineLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
         headlineMedium =
-            base.headlineMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        headlineSmall = base.headlineSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        titleLarge = base.titleLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        titleMedium = base.titleMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        titleSmall = base.titleSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        bodyLarge = base.bodyLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        bodyMedium = base.bodyMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        bodySmall = base.bodySmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        labelLarge = base.labelLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        labelMedium = base.labelMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
-        labelSmall = base.labelSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+            resolved.headlineMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        headlineSmall =
+            resolved.headlineSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        titleLarge = resolved.titleLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        titleMedium = resolved.titleMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        titleSmall = resolved.titleSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        bodyLarge = resolved.bodyLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        bodyMedium = resolved.bodyMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        bodySmall = resolved.bodySmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        labelLarge = resolved.labelLarge.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        labelMedium = resolved.labelMedium.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
+        labelSmall = resolved.labelSmall.copy(fontFamily = ViddikFontFamily, platformStyle = ViddikPlatformTextStyle),
     )
+}

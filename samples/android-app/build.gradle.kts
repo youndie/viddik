@@ -8,7 +8,11 @@ plugins {
 
 android {
     namespace = "io.github.youndie.viddik.samples.android"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.youndie.viddik.samples"

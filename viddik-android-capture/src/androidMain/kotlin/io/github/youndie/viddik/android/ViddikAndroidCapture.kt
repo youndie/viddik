@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.AndroidComposeUiTest
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
@@ -176,8 +177,10 @@ public object ViddikAndroidCapture {
             val moment = components[next].captureAtMillis
             try {
                 runAndroidComposeUiTest<ComponentActivity>(
-                    effectContext = UnconfinedTestDispatcher(),
-                    testTimeout = RUN_TIMEOUT,
+                    ComposeUiTestConfig(
+                        effectContext = UnconfinedTestDispatcher(),
+                        testTimeout = RUN_TIMEOUT,
+                    ),
                 ) {
                     // Frozen before anything is composed, so the clock this fixture's frames are measured on
                     // starts where it does for every such fixture. With autoAdvance on, waitForIdle pumps

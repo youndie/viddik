@@ -12,7 +12,12 @@ plugins {
 kotlin {
     android {
         namespace = "io.github.youndie.viddik.annotations"
-        compileSdk = 37
+        compileSdk {
+            version =
+                release(37) {
+                    minorApiLevel = 1
+                }
+        }
         minSdk = 24
         // `commonTest` exists now (ViddikShowroomSearchTest), and without this AGP warns on every
         // build that it can see the directory and is not running anything from it. Enabling the host
@@ -51,27 +56,3 @@ kotlin {
         }
     }
 }
-
-// `compileIosMainKotlinMetadata` is the one compilation that sees both halves of a version-line split
-// this repository has carried since before it had native targets: `compose.ui`/`foundation` are on
-// `org.jetbrains.compose` 1.12.0, which depends on the `org.jetbrains.androidx.lifecycle` fork, while
-// `material3` only exists on its own 1.12.0-alpha line, which has already moved to real AndroidX
-// `androidx.lifecycle`. Both publish klibs with the same `unique_name`, and the shared metadata
-// compilation loads both, one `w:` per pair.
-//
-// It is invisible on JVM and Android — that is why nothing noticed until the iOS targets arrived —
-// and it is inert here: this module names no lifecycle, savedstate or navigationevent API, and the
-// per-target compilations (`compileKotlinIosArm64`, `compileKotlinIosSimulatorArm64`) resolve one
-// copy each and pass with -Werror intact. Kotlin has no flag to silence just this warning
-// (`-Xklib-duplicated-unique-name-strategy` chooses which copy wins, not whether to mention it), so
-// the exception is scoped to the metadata tasks by name rather than taken project-wide.
-//
-// Removes itself the day the two lines converge: check whether
-// `org.jetbrains.compose.material3:material3` has a version matching `compose-multiplatform` in the
-// catalog, and if it has, delete this block and let the build tell you.
-tasks
-    .withType<org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile>()
-    .matching { it.name.endsWith("KotlinMetadata") }
-    .configureEach {
-        compilerOptions.allWarningsAsErrors.set(false)
-    }

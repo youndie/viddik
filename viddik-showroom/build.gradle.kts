@@ -12,7 +12,12 @@ plugins {
 kotlin {
     android {
         namespace = "io.github.youndie.viddik.showroom"
-        compileSdk = 37
+        compileSdk {
+            version =
+                release(37) {
+                    minorApiLevel = 1
+                }
+        }
         minSdk = 24
     }
 
@@ -43,12 +48,3 @@ kotlin {
         }
     }
 }
-
-// Same version-line split as in viddik-annotations, same one-line exception, same exit condition —
-// see the block at the end of that module's build script for the whole story.
-tasks
-    .withType<org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile>()
-    .matching { it.name.endsWith("KotlinMetadata") }
-    .configureEach {
-        compilerOptions.allWarningsAsErrors.set(false)
-    }

@@ -82,13 +82,14 @@ private val TERM =
         0f, 1e-9f, 0f, 1f,
     )
 
-private val probeText =
+private val probeText: TextStyle by lazy {
     TextStyle(
         fontSize = 15.sp,
         color = Color.Black,
         fontFamily = ViddikFontFamily,
         platformStyle = ViddikPlatformTextStyle,
     )
+}
 
 @Composable
 private fun Label(modifier: Modifier = Modifier) {
