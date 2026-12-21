@@ -84,6 +84,13 @@ Gradle/consumers cache by exact version+build hash so a republish under the same
 by build cache invalidation, not by version diffing — if a consumer's build looks stale after a
 republish, `--no-build-cache` or bump the version.
 
+Mutation testing: `viddik-processor`, `viddik-testing-core`, `viddik-gradle-plugin` and
+`viddik-matrix-report` apply sborka's `io.github.youndie.sborka.mutation` (kaputt, version pinned by
+sborka). Nothing is instrumented until `mutationTest` is named; then only lines changed since
+`origin/main` get mutants, each run against the tests that reach it:
+`./gradlew :viddik-testing-core:mutationTest -Pmutation.targets=jvm`. The first run's survivors are
+issue #93.
+
 ## Module Structure
 
 Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testing-core` (depends on
