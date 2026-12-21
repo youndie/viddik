@@ -17,7 +17,7 @@ dokka = "2.3.1"
 # `ktlint` is gone from this file — it named the PLUGIN version here and the TOOL version in nine
 # other repositories, which is one key meaning two things. `sborka.lint` applies the plugin and pins
 # the tool.
-sborka = "0.5.0.142"
+sborka = "0.5.0.154"
 # The compiler comes with them: `wip`, the catalog a sborka release publishes, carries kotlin,
 # ksp, agp and composeMultiplatform, plus the Compose artefacts more than one repository names.
 # The three this repository is alone in needing — ui-test-junit4 and the two KSP ones — are
@@ -59,6 +59,7 @@ junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine", vers
 sborkaKmp = { id = "io.github.youndie.sborka.kmp", version.ref = "sborka" }
 sborkaJvm = { id = "io.github.youndie.sborka.jvm", version.ref = "sborka" }
 sborkaLint = { id = "io.github.youndie.sborka.lint", version.ref = "sborka" }
+sborkaMutation = { id = "io.github.youndie.sborka.mutation", version.ref = "sborka" }
 sborkaPublish = { id = "io.github.youndie.sborka.publish", version.ref = "sborka" }
 # The samples build only: an Android *application* is not a KMP module, so it takes the plain pair.
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
