@@ -12,3 +12,4 @@ module:viddik-showroom
 io.github.youndie.viddik.showroom
 module:viddik-testing-core
 io.github.youndie.viddik.core
+io.github.youndie.viddik.core.loop
