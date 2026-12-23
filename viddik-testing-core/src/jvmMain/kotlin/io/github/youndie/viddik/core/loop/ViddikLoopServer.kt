@@ -9,8 +9,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -64,7 +62,7 @@ public object ViddikLoopServer {
         private val wrapper = File(manifest.one("root"), WRAPPER_PROPERTIES)
         private val wrapperAtStart = wrapper.contentOrNull()
         private val idleNanos = TimeUnit.SECONDS.toNanos(manifest.one(IDLE_SECONDS_KEY).toLong())
-        private val lastRequest = AtomicLong(System.nanoTime())
+        private val activity = LoopActivity()
         private val requests = Any()
         private val build =
             GradleLoopBuild(
@@ -81,14 +79,8 @@ public object ViddikLoopServer {
             LoopSession(
                 build = build,
                 renderer = renderer,
-                sources = {
-                    SourceSnapshot.of(
-                        base = File(manifest.one("root")),
-                        roots = manifest.files("source-root"),
-                        sourceDirs = manifest.files("source-dir"),
-                        excluded = manifest.files("source-exclude"),
-                    )
-                },
+                sources = manifest::sources,
+                memory = SourceMemory(files.memory),
                 obsolete = ::obsolete,
             )
         private val socket = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
@@ -99,9 +91,6 @@ public object ViddikLoopServer {
                 token = ByteArray(TOKEN_BYTES).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) },
                 identity = identity,
             )
-
-        /** Requests being answered; a long build is not idleness. */
-        private val busy = AtomicInteger()
 
         /** Set once the state file is no longer this process's to watch: the next one is starting. */
         @Volatile
@@ -118,11 +107,8 @@ public object ViddikLoopServer {
             watch()
             // Holding the lock, so that a request made meanwhile waits for a warm process instead of
             // paying for a cold one.
-            busy.incrementAndGet()
             thread(name = "viddik-loop-warm-up") {
-                synchronized(requests, ::warmUp)
-                lastRequest.set(System.nanoTime())
-                busy.decrementAndGet()
+                activity.during { synchronized(requests, ::warmUp) }
                 log.line("warm")
             }
             while (true) {
@@ -147,7 +133,7 @@ public object ViddikLoopServer {
             while (files.starting.exists() && System.nanoTime() < patience) Thread.sleep(POLL_MILLIS)
             Thread.sleep(DAEMON_SETTLES_MILLIS)
             try {
-                repeat(WARM_UP_BUILDS) { build.run() }
+                repeat(WARM_UP_BUILDS) { session.warmUp() }
             } catch (failure: Exception) {
                 log.failure("warm-up", failure)
             }
@@ -163,8 +149,8 @@ public object ViddikLoopServer {
                     // Twice, because on Windows a file somebody else is reading can be refused for a moment.
                     missing = if (LoopState.read(files.state)?.token == state.token) 0 else missing + 1
                     if (missing == 2) end("the state file is gone or another's")
-                    if (busy.get() == 0 && System.nanoTime() - lastRequest.get() > idleNanos) end("idle")
-                    if (busy.get() == 0 && !daemonIsAlive()) end("the Gradle daemon is gone")
+                    if (activity.idleLongerThan(idleNanos)) end("idle")
+                    if (activity.none && !daemonIsAlive()) end("the Gradle daemon is gone")
                 }
             }
         }
@@ -212,32 +198,34 @@ public object ViddikLoopServer {
                 reply(NOT_MINE, "")
                 return
             }
-            lastRequest.set(System.nanoTime())
+            activity.touch()
             // Not behind the lock: a build that hangs is exactly when somebody wants this to end.
             if (command == "stop") {
-                reply(0, "stopped\n")
-                end("asked to stop")
+                try {
+                    reply(0, "stopped\n")
+                } finally {
+                    end("asked to stop")
+                }
             }
             if (command == "ping") {
                 reply(0, "")
                 return
             }
-            busy.incrementAndGet()
-            synchronized(requests) {
-                try {
-                    val reply = answer(command, request.drop(REQUEST_FIELDS))
-                    reply(reply.code, reply.text)
-                    if (reply.last) end("cannot go on")
-                    if (renderer.stuck) replace("a render never ended")
-                } catch (restart: LoopSession.Restart) {
-                    replace(restart.reason) { reply(ASK_AGAIN, restart.reason) }
-                } catch (failure: Throwable) {
-                    log.failure(command, failure)
-                    reply(1, "failed: $failure (see ${files.log})\n")
+            activity.during {
+                synchronized(requests) {
+                    try {
+                        val reply = answer(command, request.drop(REQUEST_FIELDS))
+                        reply(reply.code, reply.text)
+                        if (reply.last) end("cannot go on")
+                        if (renderer.stuck) replace("a render never ended")
+                    } catch (restart: LoopSession.Restart) {
+                        replace(restart.reason) { reply(ASK_AGAIN, restart.reason) }
+                    } catch (failure: Throwable) {
+                        log.failure(command, failure)
+                        reply(1, "failed: $failure (see ${files.log})\n")
+                    }
                 }
             }
-            lastRequest.set(System.nanoTime())
-            busy.decrementAndGet()
         }
 
         private fun answer(
@@ -285,17 +273,27 @@ public object ViddikLoopServer {
             return null
         }
 
-        /** Ends with another process in this one's place. */
+        /**
+         * Ends with another process in this one's place. Ends in any case: nobody watches this one from
+         * here on, so were a caller who has hung up to keep it from its last line, nothing would end it.
+         */
         private fun replace(
             why: String,
             lastWords: () -> Unit = {},
         ): Nothing {
             log.line("restarting: $why")
             replaced = true
-            files.state.delete()
-            LoopProcess.start(files)
-            lastWords()
-            exitProcess(0)
+            try {
+                files.state.delete()
+                try {
+                    LoopProcess.start(files)
+                } catch (failure: IOException) {
+                    log.failure(LoopLog.COULD_NOT_START, failure)
+                }
+                lastWords()
+            } finally {
+                exitProcess(0)
+            }
         }
 
         private fun end(why: String): Nothing {

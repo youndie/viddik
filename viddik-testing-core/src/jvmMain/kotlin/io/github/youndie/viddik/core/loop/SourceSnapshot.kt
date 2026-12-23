@@ -14,16 +14,15 @@ import java.security.MessageDigest
  *
  * It answers two questions a picture's freshness hangs on, and answers them by content. Taken before
  * the build and again after the render, two equal snapshots say that no edit slipped in between, so
- * the picture is of the sources as they are; and against the last build that succeeded, it says which
- * files the picture is new because of — and whether Gradle is able to see that they changed
- * ([invisibleSince]).
+ * the picture is of the sources as they are; and against the last picture's, it says which files this
+ * one is new because of. Whether Gradle is able to see that they changed is [SourceMemory]'s question.
  *
  * Timestamps are kept beside the content and only ever used to *distrust*: a file rewritten with the
  * same bytes between two snapshots makes them unequal, because what the build read in the meantime is
  * unknown.
  */
 internal class SourceSnapshot(
-    private val files: Map<String, Entry>,
+    val files: Map<String, Entry>,
 ) {
     class Entry(
         val hash: String,
@@ -51,28 +50,6 @@ internal class SourceSnapshot(
     /** The files whose content differs from [before], those that appeared and those that went. */
     fun changedSince(before: SourceSnapshot): List<String> =
         (files.keys + before.files.keys).filter { files[it]?.hash != before.files[it]?.hash }.sorted()
-
-    /**
-     * Edits Gradle would miss: it recognises a changed file by its size and its timestamp, and only
-     * then reads it. Content that changed under the same two — `cp -p`, `touch -r`, an archive
-     * unpacked over the tree — is up to date to it, and the old classes would be drawn.
-     */
-    fun invisibleSince(before: SourceSnapshot): Set<String> =
-        files
-            .filter { (path, now) ->
-                before.files[path]?.let { now.looksLike(it) && now.hash != it.hash } == true
-            }.keys
-
-    /** Whether [path] still has the size and the timestamp it has in [before]. */
-    fun looksUnchanged(
-        path: String,
-        before: SourceSnapshot,
-    ): Boolean {
-        val then = before.files[path] ?: return false
-        return files[path]?.looksLike(then) == true
-    }
-
-    private fun Entry.looksLike(other: Entry): Boolean = size == other.size && modified == other.modified
 
     internal companion object {
         private const val FINGERPRINT_LENGTH = 16

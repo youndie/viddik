@@ -33,7 +33,10 @@ class LoopSessionTest {
     private var obsolete: LoopSession.Obsolete? = null
     private var renderFails = false
 
-    private val session by lazy {
+    private val session by lazy { process() }
+
+    /** One like the process before it, with what that one left on disk. */
+    private fun process() =
         LoopSession(
             build = {
                 builds++
@@ -50,9 +53,9 @@ class LoopSessionTest {
             },
             renderer = Copying(),
             sources = { SourceSnapshot.of(root, listOf(root)) },
+            memory = SourceMemory(File(root, "build/seen")),
             obsolete = { obsolete },
         )
-    }
 
     private inner class Copying : LoopDrawing {
         override fun names() = listOf("Demo - A")
@@ -146,17 +149,81 @@ class LoopSessionTest {
     @Test
     fun `an edit Gradle cannot see is refused until it can`() {
         show()
-        val stamp = source.lastModified()
-        source.writeText("two")
-        source.setLastModified(stamp)
+        hide("two")
 
         assertEquals(Status.STALE, show().status)
         assertEquals(Status.STALE, show().status, "asking again does not make Gradle see it")
         assertFalse(png.exists())
 
-        source.setLastModified(stamp + 1_000)
+        source.setLastModified(nextStamp)
         assertEquals(Status.RENDERED, show().status)
         assertEquals("two", png.readText())
+    }
+
+    @Test
+    fun `an edit hidden behind one that only list built is refused`() {
+        show()
+        edit("two")
+        assertNull(session.list().second)
+        hide("six")
+
+        assertEquals(Status.STALE, session.list().second?.status)
+        assertEquals(Status.STALE, show().status)
+        assertFalse(png.exists())
+    }
+
+    @Test
+    fun `an edit hidden behind one that the warm-up built is refused`() {
+        session.warmUp()
+        hide("two")
+
+        assertEquals(Status.STALE, show().status)
+        assertFalse(png.exists())
+    }
+
+    @Test
+    fun `an edit hidden behind one that another process built is refused`() {
+        show()
+        edit("two")
+        obsolete = LoopSession.Obsolete("another classpath", restart = true)
+        assertThrows<LoopSession.Restart> { show() }
+        obsolete = null
+        hide("six")
+
+        assertEquals(Status.STALE, process().show("Demo - A").status)
+        assertFalse(png.exists())
+    }
+
+    @Test
+    fun `an edit hidden behind a version from before the last one is refused`() {
+        show()
+        val first = source.lastModified()
+        edit("broken")
+        show()
+        source.writeText("two")
+        source.setLastModified(first)
+
+        assertEquals(Status.STALE, show().status)
+    }
+
+    @Test
+    fun `an old version put back with its timestamp is no hidden edit`() {
+        show()
+        val first = source.lastModified()
+        edit("two")
+        show()
+        source.writeText("one")
+        source.setLastModified(first)
+
+        assertEquals(Status.RENDERED, show().status)
+        assertEquals("one", png.readText())
+    }
+
+    @Test
+    fun `a list that the sources outran is made again`() {
+        afterBuild = { if (it == 1) edit("two") }
+        assertNull(session.list().second)
+        assertEquals(2, builds)
     }
 
     @Test
@@ -179,6 +246,14 @@ class LoopSessionTest {
         source.apply { parentFile.mkdirs() }.writeText(text)
         source.setLastModified(nextStamp)
         nextStamp += 1_000
+    }
+
+    /** Of the same length and under the same timestamp as what is there: up to date, to Gradle. */
+    private fun hide(text: String) {
+        val stamp = source.lastModified()
+        assertEquals(source.length(), text.length.toLong())
+        source.writeText(text)
+        source.setLastModified(stamp)
     }
 
     private var nextStamp = 1_600_000_000_000L

@@ -28,6 +28,9 @@ internal class LoopFiles(
     /** The Gradle daemon of the last build, by its pid; written by `viddikLoopPrepare`. */
     val daemon = File(dir, "daemon")
 
+    /** What the loop's builds have read so far, over all its processes: [SourceMemory]. */
+    val memory = File(dir, "seen")
+
     /** The pictures and the JSON beside them. */
     val out = File(dir, "out")
 }
@@ -48,6 +51,15 @@ internal class LoopManifest(
     fun optional(key: String): String? = values[key]?.firstOrNull()
 
     fun files(key: String): List<File> = all(key).map(::File)
+
+    /** The sources of the module and of everything it is built with, as they are now. */
+    fun sources(): SourceSnapshot =
+        SourceSnapshot.of(
+            base = File(one("root")),
+            roots = files("source-root"),
+            sourceDirs = files("source-dir"),
+            excluded = files("source-exclude"),
+        )
 
     internal companion object {
         fun read(file: File): LoopManifest = LoopManifest(file.readLines())

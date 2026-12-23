@@ -65,6 +65,9 @@ viddik stop                              end the process
         }
         files.state.delete()
         files.log.delete()
+        // This runs inside the build that has just compiled the module, and before anybody is told that
+        // the loop is there: what that build read is known before the first edit that could hide it.
+        SourceMemory(files.memory).remember(LoopManifest.read(files.manifest).sources())
         val process = LoopProcess.start(files)
         if (awaitStart(files, process)) return 0
         val said = if (process.isAlive) "" else process.errorStream.readBytes().decodeToString()

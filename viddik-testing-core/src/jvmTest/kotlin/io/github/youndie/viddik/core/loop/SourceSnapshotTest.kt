@@ -82,18 +82,6 @@ class SourceSnapshotTest {
     }
 
     @Test
-    fun `an edit that keeps size and timestamp is one Gradle cannot see`() {
-        write("src/A.kt", "a")
-        File(root, "src/A.kt").setLastModified(LONG_AGO)
-        val before = snapshot()
-        write("src/A.kt", "b")
-        assertEquals(emptySet<String>(), snapshot().invisibleSince(before), "its timestamp moved")
-
-        File(root, "src/A.kt").setLastModified(LONG_AGO)
-        assertEquals(setOf("src/A.kt"), snapshot().invisibleSince(before))
-    }
-
-    @Test
     fun `a source directory outside every root is read whole`() {
         val outside = File(root, "elsewhere").apply { mkdirs() }
         val project = File(root, "project").apply { mkdirs() }

@@ -10,11 +10,15 @@ import java.util.concurrent.TimeUnit
  * leaves one behind; the sources are read before the build and once more after the render, and only if
  * nobody wrote to them in between is the picture theirs. If somebody did, the whole of it is done
  * again, a few times, and then the answer is [LoopAnswer.Status.STALE] rather than a guess.
+ *
+ * That holds as far as Gradle sees the edits. Those it cannot see are [SourceMemory]'s to refuse, and
+ * where even that ends is said there.
  */
 internal class LoopSession(
     private val build: LoopBuild,
     private val renderer: LoopDrawing,
     private val sources: () -> SourceSnapshot,
+    private val memory: SourceMemory,
     /** Why this process cannot serve what the build now describes, or `null` when it can. */
     private val obsolete: () -> Obsolete? = { null },
 ) {
@@ -29,21 +33,18 @@ internal class LoopSession(
         val reason: String,
     ) : Exception(reason)
 
-    /** The sources as last read. Gradle has seen them, or something later. */
-    private var seen: SourceSnapshot? = null
-
-    /** Files whose last edit Gradle cannot see, each until its size or its timestamp moves. */
-    private val hidden = sortedSetOf<String>()
-
     /** The sources the last picture was made from. */
     private var pictured: SourceSnapshot? = null
 
     /** Fixture to the hash of its last picture. */
     private val lastPictures = HashMap<String, String>()
 
+    /** What Gradle took for the question being answered. */
+    private var gradleNanos = 0L
+
     fun show(query: String): LoopAnswer {
         val started = System.nanoTime()
-        var gradleNanos = 0L
+        gradleNanos = 0L
 
         fun answer(
             status: LoopAnswer.Status,
@@ -60,38 +61,19 @@ internal class LoopSession(
         )
 
         renderer.forget()
-        var before = readSources()
-        var moved = emptyList<String>()
-        repeat(ATTEMPTS) {
-            if (hidden.isNotEmpty()) {
-                return answer(
-                    LoopAnswer.Status.STALE,
-                    messages =
-                        listOf(
-                            "Changed with the size and the timestamp kept, which Gradle takes for unchanged — " +
-                                "`touch` and ask again:",
-                        ) + hidden.map { "  $it" },
-                )
+        return when (val current = ofTheSourcesAsTheyAre(discard = renderer::forget) { draw(query) }) {
+            is Refused -> {
+                answer(current.status, messages = current.messages)
             }
 
-            val buildStarted = System.nanoTime()
-            val outcome = build.run()
-            gradleNanos += System.nanoTime() - buildStarted
-
-            val drawn =
-                if (outcome is LoopBuild.Built) {
-                    stopIfObsolete()?.let { return answer(LoopAnswer.Status.STOPPED, messages = listOf(it)) }
-                    draw(query)
-                } else {
-                    null
-                }
-
-            val after = readSources()
-            if (after.untouchedSince(before)) {
-                if (outcome is LoopBuild.Failed) return answer(outcome.status(), messages = outcome.messages)
-                return when (drawn) {
+            is Current -> {
+                when (val drawn = current.value) {
                     is LoopDrawing.Drawn -> {
-                        answer(LoopAnswer.Status.RENDERED, drawn.fixture, picture = pictureOf(drawn, after))
+                        answer(
+                            LoopAnswer.Status.RENDERED,
+                            drawn.fixture,
+                            picture = pictureOf(drawn, current.sources),
+                        )
                     }
 
                     is LoopDrawing.NoPicture -> {
@@ -103,42 +85,87 @@ internal class LoopSession(
                     }
                 }
             }
-            renderer.forget()
-            moved = after.changedSince(before)
-            before = after
         }
-        return answer(
-            LoopAnswer.Status.STALE,
-            messages =
-                listOf("The sources changed during each of $ATTEMPTS builds. Ask again once they are written.") +
-                    moved.take(NAMES_SHOWN).map { "  $it" },
-        )
-    }
-
-    private fun readSources(): SourceSnapshot {
-        val now = sources()
-        seen?.let { before ->
-            hidden.removeIf { !now.looksUnchanged(it, before) }
-            hidden += now.invisibleSince(before)
-        }
-        seen = now
-        return now
     }
 
     /** Every fixture of the module as it is now, or the answer to why there is no list. */
-    fun list(): Pair<List<String>, LoopAnswer?> {
-        val outcome = build.run()
-        if (outcome is LoopBuild.Failed) {
-            return emptyList<String>() to LoopAnswer(outcome.status(), messages = outcome.messages)
-        }
-        stopIfObsolete()?.let {
-            return emptyList<String>() to LoopAnswer(LoopAnswer.Status.STOPPED, messages = listOf(it))
-        }
-        return try {
-            renderer.names() to null
+    fun list(): Pair<List<String>, LoopAnswer?> =
+        try {
+            when (val current = ofTheSourcesAsTheyAre { renderer.names() }) {
+                is Refused -> emptyList<String>() to LoopAnswer(current.status, messages = current.messages)
+                is Current -> current.value to null
+            }
         } catch (none: LoopDrawing.NoPicture) {
             emptyList<String>() to LoopAnswer(none.status, messages = none.messages)
         }
+
+    /** A build for its own sake. An edit it compiles is one Gradle has read, so it goes the way of the others. */
+    fun warmUp() {
+        ofTheSourcesAsTheyAre { }
+    }
+
+    private sealed interface Outcome<out T>
+
+    private class Current<T>(
+        val value: T,
+        val sources: SourceSnapshot,
+    ) : Outcome<T>
+
+    private class Refused(
+        val status: LoopAnswer.Status,
+        val messages: List<String>,
+    ) : Outcome<Nothing>
+
+    /**
+     * Builds, does [work] with what was built, and gives the result out only if it is of the sources as
+     * they are. The one way to a build in this class: each build is something Gradle has read, and an
+     * edit can only be told from what it has read if every one of them is remembered.
+     */
+    private fun <T> ofTheSourcesAsTheyAre(
+        discard: () -> Unit = {},
+        work: () -> T,
+    ): Outcome<T> {
+        var before = sources()
+        var moved = emptyList<String>()
+        repeat(ATTEMPTS) {
+            val hidden = memory.hiddenIn(before)
+            if (hidden.isNotEmpty()) {
+                return Refused(
+                    LoopAnswer.Status.STALE,
+                    listOf(
+                        "Changed with the size and the timestamp kept, which Gradle takes for unchanged — " +
+                            "`touch` and ask again:",
+                    ) + hidden.map { "  $it" },
+                )
+            }
+            memory.remember(before)
+
+            val buildStarted = System.nanoTime()
+            val outcome = build.run()
+            gradleNanos += System.nanoTime() - buildStarted
+
+            val result =
+                when (outcome) {
+                    is LoopBuild.Failed -> {
+                        Refused(outcome.status(), outcome.messages)
+                    }
+
+                    is LoopBuild.Built -> {
+                        stopIfObsolete()?.let { return Refused(LoopAnswer.Status.STOPPED, listOf(it)) }
+                        Current(work(), before)
+                    }
+                }
+            val after = sources()
+            if (after.untouchedSince(before)) return result
+            discard()
+            moved = after.changedSince(before)
+            before = after
+        }
+        return Refused(
+            LoopAnswer.Status.STALE,
+            listOf("The sources changed during each of $ATTEMPTS builds. Ask again once they are written.") +
+                moved.take(NAMES_SHOWN).map { "  $it" },
+        )
     }
 
     /** The reason to stop for good; [Restart] when a new process is all it takes. */
