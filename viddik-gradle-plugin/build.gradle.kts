@@ -83,3 +83,52 @@ sourceSets.main {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
 }
+
+// The loop from outside: a project like a consumer's, driven through its own `gradlew` and the script,
+// on the operating system this runs on. Not part of `check`: it needs this build's artifacts in a
+// repository, and Maven's local one is only moved from the command line.
+//
+//   ./gradlew publishForLoopTest -Dmaven.repo.local=$PWD/build/loop-test-repository
+//   ./gradlew :viddik-gradle-plugin:loopTest [-PloopTest.gradle=8.14]
+val loopTest: SourceSet = sourceSets.create("loopTest")
+dependencies {
+    "loopTestImplementation"(libs.junit.jupiter.api)
+    "loopTestRuntimeOnly"(libs.junit.jupiter.engine)
+    "loopTestRuntimeOnly"(libs.junit.platform.launcher)
+}
+tasks.register<Test>("loopTest") {
+    description = "Runs the loop in a project of its own, against viddikRecord."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = loopTest.output.classesDirs
+    classpath = loopTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    testLogging {
+        events("passed", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    val jvmFloor = providers.gradleProperty("sborka.jvmFloor").map(JavaLanguageVersion::of)
+    val java = javaToolchains.launcherFor { languageVersion = jvmFloor }
+    val settings =
+        mapOf(
+            "template" to file("src/loopTest/resources/project").path,
+            "root" to rootDir.path,
+            "work" to file("build/loop-test").path,
+            "repository" to rootProject.file("build/loop-test-repository").path,
+            "viddik" to project.version.toString(),
+            "kotlin" to wip.versions.kotlin.get(),
+            "ksp" to wip.versions.ksp.get(),
+            "compose" to
+                libs.versions.compose.material3
+                    .get(),
+            "gradle" to providers.gradleProperty("loopTest.gradle").getOrElse(gradle.gradleVersion),
+        )
+    doFirst {
+        systemProperty(
+            "viddik.loopTest.java",
+            java
+                .get()
+                .metadata.installationPath.asFile.path,
+        )
+        settings.forEach { (key, value) -> systemProperty("viddik.loopTest.$key", value) }
+    }
+}
