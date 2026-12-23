@@ -76,6 +76,8 @@ public class ViddikPlugin : Plugin<Project> {
             it.description = "Opens this module's viddik component browser in a window."
         }
 
+        target.registerLoopTasks()
+
         // Dependencies and generated sources are wired the moment the target appears, not in
         // `afterEvaluate`: KSP decides whether its task has anything to do by looking at whether its
         // configuration is empty, and it makes that call from its own `afterEvaluate` — which runs
@@ -124,6 +126,8 @@ public class ViddikPlugin : Plugin<Project> {
         val layout: ViddikLayout,
         val testClassesDirs: FileCollection,
         val runtimeClasspath: FileCollection,
+        /** The configuration behind [runtimeClasspath], for what only a resolution knows. */
+        val runtime: Configuration,
     )
 
     private fun Project.detectModule(): ModuleShape =
@@ -183,6 +187,7 @@ public class ViddikPlugin : Plugin<Project> {
             layout = jvmTarget.layout(),
             testClassesDirs = testCompilation.output.classesDirs,
             runtimeClasspath = files(testCompilation.output.allOutputs, testCompilation.runtimeDependencyFiles),
+            runtime = configurations.getByName(testCompilation.runtimeDependencyConfigurationName),
         )
     }
 
@@ -207,6 +212,7 @@ public class ViddikPlugin : Plugin<Project> {
             layout = ViddikLayout.forJvm(),
             testClassesDirs = testSourceSet.output.classesDirs,
             runtimeClasspath = testSourceSet.runtimeClasspath,
+            runtime = configurations.getByName(testSourceSet.runtimeClasspathConfigurationName),
         )
     }
 
@@ -513,6 +519,20 @@ public class ViddikPlugin : Plugin<Project> {
             task.classpath = module.runtimeClasspath
             task.mainClass.set(SHOWROOM_MAIN_CLASS)
         }
+
+        wireLoop(
+            recordTask = RECORD_TASK,
+            runtime = module.runtime,
+            runtimeClasspath = module.runtimeClasspath,
+            designDir = designDir,
+            snapshotsDir = snapshotsDir,
+            reportsDir = extension.reportsDir.getOrElse(DEFAULT_REPORTS_DIR),
+            designProperties =
+                buildMap {
+                    extension.designTolerancePercent.orNull?.let { put(DESIGN_TOLERANCE_PERCENT_PROPERTY, "$it") }
+                    extension.designChannelTolerance.orNull?.let { put(DESIGN_CHANNEL_TOLERANCE_PROPERTY, "$it") }
+                },
+        )
 
         if (extension.excludeFromTestTask.get() && generateTests) {
             tasks

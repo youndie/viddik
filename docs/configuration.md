@@ -105,6 +105,10 @@ viddik {
 | `addDependencies` | `true` | `false` to declare the viddik artifacts yourself |
 | `viddikVersion` | the plugin's version | version of the artifacts the plugin adds |
 
+`viddikLoop` has no options of its own in `viddik { }`; it reads what is set for `viddikRecord`. How long
+it stays without a question is a Gradle property, `viddik.loopIdleSeconds=900` in `gradle.properties`
+([loop.md](loop.md#how-long-it-lives)).
+
 ## Compatibility
 
 `viddik-testing-core` renders through `ComposeScene` and skiko directly, so each viddik line is bound

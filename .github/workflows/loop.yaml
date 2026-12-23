@@ -1,0 +1,55 @@
+name: Loop
+
+# `viddikLoop` from outside, on every system it is claimed for: a project like a consumer's, built by
+# its own `gradlew`, asked through the script the task writes. The renderer is the same everywhere and
+# `verify-goldens.yaml` covers it; what differs between systems is everything around it — how a process
+# is started and left running, a `.bat` and its quoting, files that cannot be deleted while they are
+# open — and none of that can be seen from a unit test or from another system.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: loop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  loop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+        # The Gradle this repository builds with.
+        gradle: [ '' ]
+        include:
+          # The oldest one the Kotlin plugin runs on. The loop builds through the Tooling API of
+          # whatever Gradle the project has, so the oldest is worth a run of its own.
+          - os: ubuntu-latest
+            gradle: '8.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: youndie/sborka/.github/actions/setup-kotlin@v0.5.0.142
+
+      - name: Publish viddik for the test project
+        run: >-
+          ${{ runner.os == 'Windows' && '.\gradlew.bat' || './gradlew' }} publishForLoopTest
+          "-Dmaven.repo.local=${{ github.workspace }}/build/loop-test-repository"
+
+      - name: Run the loop
+        run: >-
+          ${{ runner.os == 'Windows' && '.\gradlew.bat' || './gradlew' }} :viddik-gradle-plugin:loopTest
+          ${{ matrix.gradle != '' && format('"-PloopTest.gradle={0}"', matrix.gradle) || '' }}
+
+      - name: Upload the test project's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loop-${{ matrix.os }}-${{ matrix.gradle || 'current' }}
+          path: |
+            viddik-gradle-plugin/build/reports/tests/loopTest
+            viddik-gradle-plugin/build/loop-test/*/app/build/viddik/loop
+          retention-days: 7

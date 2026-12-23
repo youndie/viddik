@@ -26,6 +26,19 @@ fun PrimaryButton() {
 ./gradlew :yourModule:viddikShowroom   # browse the components in a window
 ```
 
+## Edit, look, edit again
+
+For an agent or a script that edits a composable and wants to see it, a process that stays warm:
+
+```bash
+./gradlew :yourModule:viddikLoop                                  # once
+yourModule/build/viddik/loop/viddik show "Buttons - Primary"      # after every edit
+```
+
+The golden's own pixels in 0.57 s where `viddikRecord` takes 1.65 s (6 fixtures; 0.90 s and 2.04 s with
+1000; medians, idle Mac mini M4). What it cannot draw as it is now, it says, and leaves no picture:
+[docs/loop.md](docs/loop.md).
+
 ## Installation
 
 ```kotlin
