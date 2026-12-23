@@ -28,25 +28,16 @@ fun PrimaryButton() {
 
 ## Edit, look, edit again
 
-`viddikRecord` starts a build and a test JVM for every look. `viddikLoop` keeps a process warm instead,
-for an agent or a script that edits a composable and wants to see it:
+For an agent or a script that edits a composable and wants to see it, a process that stays warm:
 
 ```bash
 ./gradlew :yourModule:viddikLoop                                  # once
 yourModule/build/viddik/loop/viddik show "Buttons - Primary"      # after every edit
 ```
 
-```
-rendered  Buttons - Primary  400x56
-  png      …/build/viddik/loop/out/Buttons_Primary.png
-  sources  43fae5ef5527b0ae, new since the last picture: …/Buttons.kt
-  design   3.41% of the pixels differ from …/design/Buttons_Primary.png (match, tolerance 5.0%)
-```
-
-From the question to the picture: 0.57 s in a module of 6 fixtures and 0.90 s in one of 1000, where
-`viddikRecord` takes 1.65 s and 2.04 s (medians on a Mac mini, M4 and 16 GB, otherwise idle). The
-picture is byte for byte the golden the same sources record, on Linux, macOS and Windows, and when there
-is no new picture there is no old one either: [docs/loop.md](docs/loop.md).
+The golden's own pixels in 0.57 s where `viddikRecord` takes 1.65 s (6 fixtures; 0.90 s and 2.04 s with
+1000; medians, idle Mac mini M4). What it cannot draw as it is now, it says, and leaves no picture:
+[docs/loop.md](docs/loop.md).
 
 ## Installation
 

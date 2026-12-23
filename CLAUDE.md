@@ -787,8 +787,19 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     reads in statics and reads through its own class's loader, so kept warm it does not find the module's
     resources at all.
   - **Freshness is content.** `SourceSnapshot` before the build and after the render; unequal means again.
-    Timestamps only ever make it distrust more: the same bytes written again are unequal, and content that
-    changed under an unchanged size and timestamp is what Gradle cannot see, so it is refused by name.
+    Timestamps only ever make it distrust more: the same bytes written again are unequal.
+  - **What Gradle cannot see is refused by name**: content that changed under an unchanged size and timestamp.
+    `SourceMemory` keeps every (path, size, timestamp) → hash that a build of the loop was given, and all of
+    them go through the one function that remembers first (`ofTheSourcesAsTheyAre`), the warm-up's included.
+    The first version compared with the last `show` only, and behind an edit that `list` had compiled it drew
+    the old picture as `rendered`. It is on disk (`seen`), because a restart is between two builds as well, and
+    the client writes the first entry inside the starting build, before anybody hears that the loop is up. A
+    version only somebody else's build read stays unknown: Gradle's own hash of a file is not public API, and
+    the inode's change time, which would tell, does not exist on Windows and is late for every file `rsync -t`
+    brings. `docs/loop.md` says so.
+  - **A caller that hangs up must not matter.** Its reply throws, and once from the `catch` as well: the count
+    of running work is in a `finally` (`LoopActivity`), and `replace` ends the process in one, since the watcher
+    has already stopped by then.
   - **The process's identity** is its argument file, the manifest, and the content of the jars outside
     `modules-2`. `viddikLoopPrepare`, which the loop runs before every picture, writes the first two, so a
     changed dependency or option shows up as another identity and the process replaces itself.

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.io.File
+import kotlin.concurrent.thread
 
 private const val CARD = "Loop - Card"
 private const val OTHER = "Loop - Other"
@@ -197,6 +198,86 @@ class LoopTest {
 
         source.setLastModified(stamp + 1_000)
         assertDrawsTheGolden()
+    }
+
+    private val moving get() = project.file("$MAIN/Moving.kt")
+
+    private fun moving(value: String) = "package app\n\nval moving = \"$value\"\n"
+
+    /** Puts other content of the same length where [moving] is, under its timestamp, and expects no picture of either. */
+    private fun assertHiddenEditIsRefused(value: String) {
+        val stamp = moving.lastModified()
+        assertEquals(moving.length(), moving(value).length.toLong())
+        moving.writeText(moving(value))
+        moving.setLastModified(stamp)
+
+        val answer = project.viddik("show", CARD)
+
+        assertEquals("stale", answer.status, "$answer\n${project.log}")
+        assertTrue("Moving.kt" in answer.output, "$answer")
+        assertFalse(project.picture(CARD).exists())
+        moving.setLastModified(stamp + 1_000)
+        assertDrawsTheGolden()
+    }
+
+    @Test
+    fun `an edit hidden behind one that only list built`() {
+        project.viddik("show", CARD)
+        moving.writeText(moving("four"))
+        assertEquals(0, project.viddik("list").code)
+        assertHiddenEditIsRefused("five")
+    }
+
+    @Test
+    fun `an edit hidden as soon as the loop is started`() {
+        project.viddik("stop")
+        project.file("app/build/viddik/loop").deleteRecursively()
+        moving.writeText(moving("ate"))
+        project.start()
+        assertHiddenEditIsRefused("six")
+    }
+
+    /** The visible edit falls between the starting build's compiler and the warm-up, so only the latter reads it. */
+    @Test
+    fun `an edit hidden behind one that only the warm-up built`() {
+        project.viddik("stop")
+        moving.writeText(moving("before"))
+        val starting = thread { project.start(":app:theRest") }
+        waitUntil("the process to serve", seconds = 120) { project.state.isFile }
+        moving.writeText(moving("seven"))
+        assertTrue(starting.isAlive, "the edit came too late")
+        starting.join()
+        waitUntil("the warm-up to end", seconds = 120) { "\nwarm" in project.log }
+        assertHiddenEditIsRefused("eight")
+    }
+
+    @Test
+    fun `a caller that hangs up does not keep it alive`() {
+        project.file("gradle.properties").appendText("viddik.loopIdleSeconds=3\n")
+        try {
+            project.start()
+            val server = project.server()!!
+            project.hangUpAfterAsking("show", CARD)
+            waitUntil("the idle process to end", seconds = 120) { !server.isAlive }
+            assertFalse(project.state.exists())
+        } finally {
+            edit("gradle.properties", "viddik.loopIdleSeconds=3\n", "")
+        }
+    }
+
+    @Test
+    fun `a caller that hangs up during a restart leaves one process and not two`() {
+        project.viddik("show", CARD)
+        val before = project.server()!!
+        edit(BUILD_FILE, "locale = \"en-US\"", "locale = \"fr\"")
+        try {
+            project.hangUpAfterAsking("show", CARD)
+            waitUntil("the old process to end", seconds = 60) { !before.isAlive }
+            waitUntil("the next one to serve", seconds = 60) { project.state.isFile }
+            assertDrawsTheGolden()
+        } finally {
+            edit(BUILD_FILE, "locale = \"fr\"", "locale = \"en-US\"")
+        }
     }
 
     @Test

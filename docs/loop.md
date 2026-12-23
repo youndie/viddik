@@ -37,7 +37,7 @@ right here is what `viddikVerify` will hold the module to, on any of the three.
 | `compile-error` | 1 | the compiler's lines, with file, line and column |
 | `build-error` | 1 | Gradle failed otherwise: a build script, a dependency |
 | `render-error` | 1 | the fixture threw; the message and where in your code |
-| `stale` | 1 | the sources kept changing while Gradle was building them |
+| `stale` | 1 | the sources kept changing while Gradle was building them, or one changed in a way Gradle cannot see |
 | `no-fixture` | 2 | the name means none, or several; they are listed |
 | `stopped`, `not running` | 2 | start it again with `viddikLoop` |
 
@@ -57,10 +57,18 @@ An old picture passed for a new one is worse than none, so that is what most of 
   edit in between means building again, up to three times, and then `stale`.
 - `sources` in the answer is a hash of what the picture was made from, with the files that are new in it.
 - An edit that keeps a file's size and timestamp (`cp -p`, `touch -r`) is one Gradle does not see. The
-  loop does, and answers `stale` with the file's name until you `touch` it.
+  loop answers `stale` with the file's name until you `touch` it, if the version it replaced is one that
+  a build of the loop was given: for `show`, for `list`, while warming up, or in an earlier process.
 - A dependency, a JVM setting or an option of `viddik { }` is part of what the process is. When one
   changes the process replaces itself before answering, which takes a few seconds. A changed Gradle
   wrapper ends it.
+
+What the loop cannot know is a version that only Gradle has read. Suppose you edit a file, run
+`./gradlew viddikRecord` yourself, and then put other content of the same length in that file under the
+same timestamp, all without asking the loop in between. Gradle takes the file for unchanged, and the loop
+draws what was recorded; so would `viddikRecord`. The same goes for a version that came and was replaced
+like that while a single build was running, the build that starts the loop included. An edit that gets a
+timestamp of its own, which is what editors and agents make, is never affected.
 
 Files that a build script reads from outside the project, and outside its included builds, are not
 watched for edits *during* a build. Gradle still sees them on the next `show`.

@@ -1,6 +1,8 @@
 package io.github.youndie.viddik.gradle.loop
 
 import java.io.File
+import java.net.InetAddress
+import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 private const val COMMAND_TIMEOUT_MINUTES = 15L
@@ -99,6 +101,19 @@ class LoopProject(
     fun viddik(vararg arguments: String): Result {
         val script = File(loopDir, if (windows) "viddik.bat" else "viddik").path
         return run((if (windows) listOf("cmd", "/c") else emptyList()) + script + arguments)
+    }
+
+    /** Asks as the script does, and is gone — abruptly, so that the answer cannot be written — before there is one. */
+    fun hangUpAfterAsking(vararg request: String) {
+        val lines = state.readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        Socket(InetAddress.getLoopbackAddress(), lines.getValue("port").toInt()).use { socket ->
+            val line = listOf(lines.getValue("token"), loopDir.path) + request
+            socket.getOutputStream().write("${line.joinToString("\t")}\n".encodeToByteArray())
+            socket.getOutputStream().flush()
+            // Long enough for the request to be read, and much shorter than a build.
+            Thread.sleep(WAIT_MILLIS)
+            socket.setSoLinger(true, 0)
+        }
     }
 
     /** What `viddikRecord` makes of [fixture] now. */
