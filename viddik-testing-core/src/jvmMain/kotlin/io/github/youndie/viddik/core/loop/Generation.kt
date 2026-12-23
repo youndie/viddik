@@ -51,15 +51,21 @@ internal class Generation(
     fun owns(className: String): Boolean =
         synchronized(getClassLoadingLock(className)) { findLoadedClass(className) != null }
 
-    /** Runs [block] with this as the context class loader, and closes the files afterwards. */
+    /**
+     * Runs [block] with this as the context class loader, of this thread and of AWT's event thread, and
+     * closes the files afterwards.
+     */
     inline fun <T> use(block: (Generation) -> T): T {
         val thread = Thread.currentThread()
         val before = thread.contextClassLoader
+        // Before this thread's loader is changed: the first to touch AWT leaves its own there for good.
+        val events = GenerationEvents(this).apply { install() }
         thread.contextClassLoader = this
         try {
             return block(this)
         } finally {
             thread.contextClassLoader = before
+            events.remove()
             close()
         }
     }

@@ -6,10 +6,14 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.awt.EventQueue
 import java.io.File
+import java.util.concurrent.FutureTask
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import javax.tools.ToolProvider
+
+private const val EVENT_THREAD_ENDS_MILLIS = 20_000L
 
 class GenerationTest {
     @TempDir
@@ -59,6 +63,35 @@ class GenerationTest {
             assertSame(it, Thread.currentThread().contextClassLoader)
         }
         assertSame(before, Thread.currentThread().contextClassLoader)
+    }
+
+    /** The one a capture composes on, whatever thread it is asked for from. */
+    @Test
+    fun `it is the event thread's too and not for longer`() {
+        val before = onEventThread { it.contextClassLoader }
+        repeat(2) {
+            Generation(emptyList(), javaClass.classLoader).use { generation ->
+                assertSame(generation, onEventThread { it.contextClassLoader })
+            }
+            assertSame(before, onEventThread { it.contextClassLoader })
+        }
+    }
+
+    /** AWT ends an idle one after a second, which a slow render can well leave between two events. */
+    @Test
+    fun `an event thread started in the middle has it as well`() {
+        Generation(emptyList(), javaClass.classLoader).use { generation ->
+            val first = onEventThread { it }
+            first.join(EVENT_THREAD_ENDS_MILLIS)
+            assertFalse(first.isAlive, "the idle event thread has not ended")
+            assertSame(generation, onEventThread { it.contextClassLoader })
+        }
+    }
+
+    private fun <T> onEventThread(block: (Thread) -> T): T {
+        val task = FutureTask { block(Thread.currentThread()) }
+        EventQueue.invokeAndWait(task)
+        return task.get()
     }
 
     /** A parent with a `Probe` of its own. */

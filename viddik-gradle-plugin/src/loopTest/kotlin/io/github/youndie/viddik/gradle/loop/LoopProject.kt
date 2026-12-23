@@ -59,6 +59,8 @@ class LoopProject(
         listOf("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar").forEach {
             File(root, it).copyTo(File(dir, it)).setExecutable(true)
         }
+        // Not in the template, which is copied as text.
+        font("viddik-testing-core/src/jvmTest/resources/fonts/blocks.ttf")
         // A checkout on Windows gives the shell script CRLF line endings; only the .bat is run there.
         wrapper.writeText(
             """
@@ -74,6 +76,11 @@ class LoopProject(
     val wrapper get() = File(dir, "gradle/wrapper/gradle-wrapper.properties")
 
     fun file(path: String) = File(dir, path)
+
+    /** Puts a font of viddik's own where the project's is. */
+    fun font(from: String) {
+        File(property("root"), from).copyTo(file(FONT), overwrite = true)
+    }
 
     fun edit(
         path: String,
@@ -183,6 +190,7 @@ class LoopProject(
     }
 
     companion object {
+        const val FONT = "app/src/desktopMain/resources/fonts/app.ttf"
         private const val CLOCK_SLACK_MILLIS = 2_000L
 
         fun property(name: String): String =

@@ -123,5 +123,7 @@ directory or none.
 - One fixture per question, and one question at a time: a second waits for the first. A new question
   deletes the last one's picture, so read or copy it before asking again.
 - Only `@ViddikScreenshot` fixtures. A bare `@Preview` is not drawn.
+- A `Font(resource = …)` whose file does not exist is drawn in the system's face without a word, by Compose
+  and so by `viddikRecord` too. The answer is `rendered`: the picture is the golden.
 - Builds of the loop get what is in `gradle.properties` and not the `-P` of the command that started it.
   Environment variables set on the `viddikRecord` task are not passed on either.
