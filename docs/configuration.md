@@ -117,7 +117,7 @@ captured frame as `NoSuchMethodError` or `IllegalAccessError`.
 
 | viddik | Compose Multiplatform | Kotlin |
 |---|---|---|
-| 0.9 | 1.13 | 2.5 |
+| 0.9 – 0.10 | 1.13 | 2.5 |
 | 0.2 – 0.8 | 1.12 | 2.4 |
 | 0.1 | 1.11 | 2.4 |
 
