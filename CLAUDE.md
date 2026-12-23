@@ -18,7 +18,7 @@ history for the exact rename map if cross-referencing old code/docs that still s
 Three readers, three places. **README.md** is for someone deciding whether to use viddik: what it is,
 the comparison table, installation, one fixture, the tasks, and a list of what else it does with a
 link per topic — about 600 words, and it should stay near that. **`docs/*.md`** is for someone using
-it: fixtures, running, portability, the showroom, design parity, configuration (with every plugin
+it: fixtures, running, the edit loop, portability, the showroom, design parity, configuration (with every plugin
 option and the compatibility table), and `docs/agents.md`, the same facts as steps for an agent driving
 viddik — a change to a command, a report file or a platform difference the matrix knows of belongs there
 too. **This file** is for whoever changes the code: mechanisms,
@@ -49,6 +49,11 @@ to know it exists, one line in README's list.
 ./gradlew :viddik-gradle-plugin:test              # ViddikLayoutTest, the naming fork
 ./gradlew :viddik-matrix-report:test :viddik-android-capture:testAndroidHostTest
                                                    # The Android matrix's host-side halves (no emulator)
+./gradlew publishForLoopTest -Dmaven.repo.local=$PWD/build/loop-test-repository
+./gradlew :viddik-gradle-plugin:loopTest [-PloopTest.gradle=8.14]
+                                                   # The edit loop from outside: a consumer's project
+                                                   # against the artifacts just published. Six minutes;
+                                                   # not in `check`. An absolute path: Maven's own rule
 ./gradlew -p samples :fixtures:viddikAndroidMatrix -PviddikMatrix.apiLevels=34
                                                    # The matrix end to end on one emulator (needs ANDROID_HOME)
 ./gradlew ktlintCheck                             # Style check (all 9 modules; jvmTest sourceSet in
@@ -68,8 +73,9 @@ VIDDIK_RECORD_MODE=true ./gradlew :viddik-testing-core:jvmTest --tests "*runAllS
 CI: `.github/workflows/verify-goldens.yaml` runs `:viddik-testing-core:jvmTest` on every pull request
 across `ubuntu-latest` / `macos-latest` / `windows-latest` (`fail-fast: false`, uploads the
 `_DIFF.png` artifacts on failure), `samples.yaml` builds the consumer build — `:fixtures:viddikRecord`,
-`:goldens-only:build` and the Android app on Linux, the iOS executable on a mac — and `publish-viddik-snapshot.yaml`
-publishes on push to `main`. A release to Maven Central is none of these: it is a dispatch of
+`:goldens-only:build` and the Android app on Linux, the iOS executable on a mac — `loop.yaml` runs
+`loopTest` on the three systems — and `publish-viddik-snapshot.yaml` publishes on push to `main`. A release to Maven
+Central is none of these: it is a dispatch of
 `central.yaml` in **youndie/sborka**, described under "Publishing" below.
 Dependencies are batched weekly by Renovate (`renovate.json5`) — Kotlin and KSP move together, and
 anything under `org.jetbrains.compose` is labelled `goldens-may-change` because it can move a pixel:
@@ -759,6 +765,46 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
       `enabled`, and Gradle refuses to decorate a type that shadows it with an abstract property.
       It is an `@Input` rather than an `onlyIf` so that turning the feature off re-runs the task and
       removes the file, instead of skipping and leaving a test class behind.
+
+- **The edit loop** (`viddikLoop`, `docs/loop.md`) — one fixture drawn from the current sources by a
+  process that stays warm. `core.loop` in `viddik-testing-core` is the process and its client,
+  `ViddikLoopTasks.kt` / `ViddikLoopWiring.kt` in the plugin start it. The one failure it must not have is an
+  old picture passed for a new one, and most of its shape follows from that.
+  - **Gradle compiles, and that was a choice against a faster one.** Compiling the edited module directly
+    with the compiler's build tools API took 0.45–0.58 s against 0.7–0.8 s, and after an edit to the body
+    of an `inline` function in another file it drew the old picture without a word (513 px). Do not bring
+    it back, not behind a flag either. Also measured and dropped: a Gradle worker daemon that outlives the
+    build (it does not, each build got a new process, 3.2 s), and `-t`.
+  - **The Tooling API comes from `gradleTestKit()`.** `gradle-tooling-api` is published on repo.gradle.org
+    only, and a repository in every consumer's settings was not worth asking for. `dependencies.gradleTestKit()`
+    is public DSL and its files contain `org.gradle.tooling`, so it is loaded from there in a loader of its
+    own (it brings its own Kotlin) and called by reflection. Checked on Gradle 8.5, 8.14, 9.0, 9.8.2 and
+    9.9.4. Its first use has Gradle generate `gradle-api-<v>.jar`, once per version and machine.
+  - **What is loaded anew** (`keptComponents`): everything that is not a released library, Compose resources,
+    and whatever depends on them. The rule is stated from the side of what is *kept* because the opposite was
+    wrong at once: Kotlin puts a module's main classes on its test configuration as plain files, and a rule
+    that listed projects as hot kept them warm — old pictures forever. `components-resources` caches what it
+    reads in statics and reads through its own class's loader, so kept warm it does not find the module's
+    resources at all.
+  - **Freshness is content.** `SourceSnapshot` before the build and after the render; unequal means again.
+    Timestamps only ever make it distrust more: the same bytes written again are unequal, and content that
+    changed under an unchanged size and timestamp is what Gradle cannot see, so it is refused by name.
+  - **The process's identity** is its argument file, the manifest, and the content of the jars outside
+    `modules-2`. `viddikLoopPrepare`, which the loop runs before every picture, writes the first two, so a
+    changed dependency or option shows up as another identity and the process replaces itself.
+  - **A second Gradle daemon was easy to get, twice over.** Gradle matches a daemon by its JVM's locale, and
+    this process has the pictures' (`en-US`): the calls run with the daemon's as the default. And the
+    process is started from inside a build, whose daemon is busy until it is over: a build service's
+    `close` deletes a marker file, and the warm-up waits for that before it asks for a build.
+  - The daemon's death is told by its pid alone. Comparing `ProcessHandle.startInstant` as well ended the
+    loop at once under WSL: read from another JVM it is off by up to a second.
+  - Scene reuse is off in it whatever the module has: a shared scene outlives the render, and with it a
+    composition whose class loader is closed.
+  - **Time it on a machine that does nothing else, and check that it does.** Under WSL the load of the
+    Windows side is invisible: at 100% there the median was 1.3 s, with single pictures past ten, while
+    `top` inside Linux showed 85% idle. The published numbers are an idle M4's.
+  - `loopTest` compares with `viddikRecord` byte for byte after each kind of edit. `loop.yaml` runs it on
+    three systems, plus Gradle 8.14, the oldest the Kotlin plugin 2.5 runs on.
 
 - **The Android matrix** (`docs/android-matrix.md`) — opt-in, and strictly beside everything above:
   nothing in `ViddikPlugin`, `CaptureEngine` or `ViddikEngine` knows it exists.

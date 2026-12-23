@@ -12,6 +12,7 @@ Replace `:yourModule` with the module that applies `id("io.github.youndie.viddik
 
 | job | command |
 |---|---|
+| see a composable after each edit | `./gradlew :yourModule:viddikLoop` once, then the script it names (section 2) |
 | check the goldens | `./gradlew :yourModule:viddikVerify` |
 | one fixture, or a few | `./gradlew :yourModule:viddikVerify --component "Buttons - Primary"` (substring, `*` and `?` wildcards) |
 | write the goldens a verification would reject | `./gradlew :yourModule:viddikRecord` |
@@ -24,7 +25,35 @@ Replace `:yourModule` with the module that applies `id("io.github.youndie.viddik
 Gradle's own `--tests` cannot select a fixture (they are dynamic tests); `--component` and the
 matrix filter can. A record on an unchanged tree writes nothing, by design.
 
-## 2. Where the results are, and how to tell the run did its job
+## 2. Editing a composable and looking at it
+
+Do not record a golden to see what an edit did. Start the loop once, then ask it after every edit:
+
+```bash
+./gradlew :yourModule:viddikLoop
+yourModule/build/viddik/loop/viddik show "Buttons - Primary" --json
+```
+
+It builds the module and draws that one fixture in about a second (0.57 s in a module of 6
+fixtures, 0.90 s in one of 1000, on an idle M4 Mac mini). On Windows it is `viddik.bat`.
+
+1. Read the exit code or `status` first. Only `rendered`, exit 0, comes with a picture. On anything else
+   there is no file at the old path, and `messages` say why: `compile-error` has file, line and column.
+2. Open the PNG at `png`. It is the golden `viddikRecord` would write from the same sources.
+3. `changedSources` has to name the file you edited. `pictureChanged: false` after an edit that should
+   show means that this fixture does not draw what you edited.
+4. With a reference in `snapshots/design/`, `design.mismatchPercent` is the distance to it, and
+   `design.crop` shows the reference, the picture and the difference side by side. Work it down, then
+   leave it: rasterizers differ, so it does not reach zero ([design-parity.md](design-parity.md)).
+5. `not running` (exit 2) means that it ended by itself, after 15 minutes without a question or together
+   with the Gradle daemon. Start it again.
+6. Ask one question at a time, and look at the picture before the next one, which deletes it.
+7. When the screen is right, record the golden and run `viddikVerify`; the loop writes neither.
+   `viddik stop` when you are done.
+
+The rest is in [loop.md](loop.md).
+
+## 3. Where the results are, and how to tell the run did its job
 
 **JVM** — `build/reports/screenshots/`:
 
@@ -37,7 +66,7 @@ matrix filter can. A record on an unchanged tree writes nothing, by design.
 
 - `index.html`, `summary.json` (every cell: status, share, pronounced pixels, regions, and for an empty
   cell `missing`: `refused`, `tooLarge`, `lost`, `notInRun`, with the device's `reason`);
-- `triage.json`: the suspects, ranked (section 4);
+- `triage.json`: the suspects, ranked (section 5);
 - `baseline.json`: each fixture against its level's baseline, when there are baselines;
 - crops: `<level>/crop/` against the reference, `triage/<level>/` for suspects,
   `<level>/baseline-crop/` against the baseline.
@@ -54,7 +83,7 @@ have produced:
 - matrix: the console has a line per level you asked for, its `refused`, `lost` and `not in its run` are what
   you expect, no column says it is an earlier run's, and `index.html` has a column per level.
 
-## 3. A verification failed: stale golden or regression?
+## 4. A verification failed: stale golden or regression?
 
 1. Open `<name>_CROP.png`: the golden, the render and the diff side by side at 1:1.
 2. If the task you were given meant to change that fixture, and the crop shows that change, the golden is
@@ -66,7 +95,7 @@ have produced:
 5. `missingGolden` is a new fixture: record it. `unreadableGolden` whose message says "Git LFS pointer"
    means the checkout needs `git lfs pull`, not a re-record.
 
-## 4. Finding rendering problems across Android levels
+## 5. Finding rendering problems across Android levels
 
 1. Run every level on **one device profile and one renderer** (`viddikAndroidMatrix` does, for the
    managed levels; the levels below 29 need an emulator of the same profile). Columns of different
@@ -87,7 +116,7 @@ have produced:
 6. With baselines (`baseline.json`), a fixture that changed on **some levels only** since the baseline
    is the regression case; one that changed on every level is the component, and wants a new baseline.
 
-## 5. Machine care
+## 6. Machine care
 
 - An emulator takes several GB. Check free memory before starting one, and do not start one when the
   machine is short; the API 27 image is known to leak host memory over a long run.

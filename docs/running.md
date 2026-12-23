@@ -15,6 +15,7 @@ the change is tiny), one row per group of nearby changes — on a phone-sized sc
 invisible once a viewer scales the full images down. A fixture that passes removes the files an
 earlier failure left.
 Recording does not validate anything — look at what it wrote before committing it.
+To see what an edit does before it is worth a golden, there is a faster way: [the edit loop](loop.md).
 
 The same verification as data, for a script, a CI step or an agent: every fixture it compares leaves
 an entry in `build/reports/screenshots/results/<group>_<name>.json`, and the run gathers them into
