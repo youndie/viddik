@@ -390,8 +390,6 @@ public object ViddikEngine {
         tolerancePercent: Double = designTolerancePercent,
         channelTolerance: Int = designChannelTolerance,
     ): DesignParityResult {
-        val fileName = fileNameFor(component)
-        val reference = File(designDir, fileName)
         val actual =
             captureComposable(
                 width = component.width,
@@ -400,6 +398,20 @@ public object ViddikEngine {
                 captureAtMillis = component.captureAtMillis,
                 content = component.content,
             )
+        return compareWithDesign(component, actual, designDir, reportsDir, tolerancePercent, channelTolerance)
+    }
+
+    /** [designParity] over a render that is already there, which is what the loop has. */
+    internal fun compareWithDesign(
+        component: ViddikComponent,
+        actual: BufferedImage,
+        designDir: File?,
+        reportsDir: File,
+        tolerancePercent: Double = designTolerancePercent,
+        channelTolerance: Int = designChannelTolerance,
+    ): DesignParityResult {
+        val fileName = fileNameFor(component)
+        val reference = File(designDir ?: defaultDesignDir, fileName)
         val actualFile = File(reportsDir, fileName.removeSuffix(".png") + "_ACTUAL.png")
         writePng(actual, actualFile)
 
@@ -456,12 +468,12 @@ public object ViddikEngine {
     private val defaultDesignReportsDir: File
         get() = File(defaultReportsDir, DESIGN_SUBDIR)
 
-    private val designTolerancePercent: Double
+    internal val designTolerancePercent: Double
         get() =
             System.getProperty(DESIGN_TOLERANCE_PERCENT_PROPERTY)?.toDoubleOrNull()
                 ?: DEFAULT_DESIGN_TOLERANCE_PERCENT
 
-    private val designChannelTolerance: Int
+    internal val designChannelTolerance: Int
         get() =
             System.getProperty(DESIGN_CHANNEL_TOLERANCE_PROPERTY)?.toIntOrNull()
                 ?: DEFAULT_DESIGN_CHANNEL_TOLERANCE
