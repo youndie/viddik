@@ -811,6 +811,17 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     loop at once under WSL: read from another JVM it is off by up to a second.
   - Scene reuse is off in it whatever the module has: a shared scene outlives the render, and with it a
     composition whose class loader is closed.
+  - **The class loader has to be the event thread's too** (`GenerationEvents`, a queue pushed for the length of
+    a `Generation`). The harness composes and lays out through `SwingUtilities.invokeAndWait`, so a
+    `Font(resource = …)` is opened with the context class loader of `AWT-EventQueue-0`. An `EventQueue` keeps
+    the loader of the thread that created it and gives it to every event thread it starts. In the loop that
+    was the first render's: the picture of the warm-up was right, its generation was closed, and every later
+    one had the system's face, `rendered` and without a word, because Compose catches the failure
+    (`FontListFontFamilyTypefaceAdapter`). Setting the loader once per render would not hold, AWT ends an event
+    thread after an idle second and the next has the queue's loader again. No test in a JVM of the test
+    runner sees any of this, its own loader has every resource: `LoopResourceFontTest` starts a process.
+  - The loop does not report a font that is not there. `viddikRecord` draws the same fallback for a mistyped
+    name, so the picture *is* the golden; Compose drops the exception, and a warning would belong to both.
   - **Time it on a machine that does nothing else, and check that it does.** Under WSL the load of the
     Windows side is invisible: at 100% there the median was 1.3 s, with single pictures past ten, while
     `top` inside Linux showed 85% idle. The published numbers are an idle M4's.

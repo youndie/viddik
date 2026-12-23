@@ -16,6 +16,7 @@ import kotlin.concurrent.thread
 
 private const val CARD = "Loop - Card"
 private const val OTHER = "Loop - Other"
+private const val FONT = "Loop - Font"
 private const val MAIN = "app/src/commonMain/kotlin/app"
 private const val LABELS = "$MAIN/Labels.kt"
 private const val CARD_FILE = "$MAIN/Card.kt"
@@ -114,6 +115,14 @@ class LoopTest {
     @Test
     fun `a string resource`() =
         assertEditIsDrawn("app/src/commonMain/composeResources/values/strings.xml", "Hello zero", next())
+
+    /** Which Compose looks for with the event thread's class loader, and passes over in silence. */
+    @Test
+    fun `a font opened by its resource name`() {
+        assertDrawsTheGolden(FONT)
+        project.font("viddik-testing-core/src/jvmMain/resources/fonts/Roboto-Variable.ttf")
+        assertDrawsTheGolden(FONT, changed = LoopProject.FONT)
+    }
 
     @Test
     fun `another module`() = assertEditIsDrawn("lib/src/commonMain/kotlin/lib/Sibling.kt", "sibling zero", next())
