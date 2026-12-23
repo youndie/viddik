@@ -61,12 +61,12 @@ dependencyResolutionManagement {
 // build.gradle.kts of the module that holds the fixtures
 plugins {
     id("com.google.devtools.ksp") version "<KSP_VERSION>" // must match your Kotlin compiler version
-    id("io.github.youndie.viddik") version "0.9.0"
+    id("io.github.youndie.viddik") version "0.10.0"
 }
 ```
 
 That is the whole setup: the plugin adds the dependencies, the KSP processor and the tasks, with the
-names your module's shape needs. viddik 0.9 works with Compose Multiplatform 1.13, Kotlin 2.5 and
+names your module's shape needs. viddik 0.10 works with Compose Multiplatform 1.13, Kotlin 2.5 and
 JDK 21. Options, compatibility and the setup without the plugin: [docs/configuration.md](docs/configuration.md).
 
 ## How it compares
