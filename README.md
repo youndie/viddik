@@ -11,6 +11,9 @@ golden-file test and an entry in a component browser — rendered through Compos
 no emulator, no AVD and no layoutlib.
 
 ```kotlin
+import io.github.youndie.viddik.annotations.ViddikScreenshot
+import io.github.youndie.viddik.core.viddikTypography
+
 @ViddikScreenshot(name = "Primary", group = "Buttons")
 @Composable
 fun PrimaryButton() {
@@ -42,13 +45,7 @@ The golden's own pixels in 0.57 s where `viddikRecord` takes 1.65 s (6 fixtures;
 ## Installation
 
 ```kotlin
-// settings.gradle.kts — mavenCentral() in both blocks, google() beside the second
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+// settings.gradle.kts
 dependencyResolutionManagement {
     repositories {
         google()
@@ -60,7 +57,7 @@ dependencyResolutionManagement {
 ```kotlin
 // build.gradle.kts of the module that holds the fixtures
 plugins {
-    id("com.google.devtools.ksp") version "<KSP_VERSION>" // must match your Kotlin compiler version
+    id("com.google.devtools.ksp") version "2.3.15" // with Kotlin 2.5.0
     id("io.github.youndie.viddik") version "0.10.1"
 }
 ```

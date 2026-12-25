@@ -6,7 +6,11 @@ problems across these Android levels". The interface is Gradle and files. viddik
 judges nothing itself; what it promises is that the files say everything and a run never goes green by
 doing nothing — and the checks below are how to hold it to that.
 
-Replace `:yourModule` with the module that applies `id("io.github.youndie.viddik")`.
+Replace `:yourModule` with the module that applies `id("io.github.youndie.viddik")`. In a build of one
+module there is nothing to replace it with: `./gradlew viddikVerify`, `build/viddik/loop/viddik`.
+
+A first fixture that fails with `Local… not provided` lacks what the application's window provides; give it
+that in a wrapper ([fixtures.md](fixtures.md#what-every-fixture-stands-in-previewwrapper)).
 
 ## 1. Which command for which job
 
@@ -78,7 +82,8 @@ The rest is in [loop.md](loop.md).
 have produced:
 
 - verify: `summary.json`'s `compared` is the number of fixtures you expected, and `failed` is 0;
-- record: the console's `viddik record: wrote N golden(s), kept M` line, and `git status` names exactly
+- record: the console's `viddik record: wrote N golden(s), kept M` line, one per shard (`viddik record: N
+  fixture(s) failed and were not recorded` when some threw), and `git status` names exactly
   the goldens you meant to change;
 - matrix: the console has a line per level you asked for, its `refused`, `lost` and `not in its run` are what
   you expect, no column says it is an earlier run's, and `index.html` has a column per level.

@@ -133,6 +133,40 @@ class ViddikRecordTest {
         assertTrue(ImageIO.read(golden) != null, "recording is how a corrupted golden is meant to be repaired")
     }
 
+    @Test
+    fun `a run in which every fixture failed does not say that the goldens pass`() {
+        val summary = RecordTally.summary(listOf("Tally - threw"))
+
+        assertTrue("1 fixture(s) failed and were not recorded: Tally - threw" in summary, summary)
+        assertFalse("already pass" in summary, summary)
+    }
+
+    @Test
+    fun `a failure is named beside what the run did write and keep`() {
+        RecordTally.wrote("Tally - new")
+        RecordTally.keptOne("Tally - same")
+
+        val summary = RecordTally.summary(listOf("Tally - new", "Tally - same", "Tally - threw too"))
+
+        assertTrue("1 fixture(s) failed and were not recorded: Tally - threw too" in summary, summary)
+        assertTrue("Wrote 1 golden(s), kept 1" in summary, summary)
+        assertTrue("Written: Tally - new" in summary, summary)
+    }
+
+    @Test
+    fun `a shard with no fixtures prints no summary`() {
+        assertTrue(ViddikEngine.recordTests(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `an unchanged tree still says that there was nothing to write`() {
+        RecordTally.keptOne("Tally - unchanged")
+
+        val summary = RecordTally.summary(listOf("Tally - unchanged"))
+
+        assertTrue("nothing to write — all 1 golden(s) already pass" in summary, summary)
+    }
+
     private fun record(
         dir: File,
         force: Boolean = false,

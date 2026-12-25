@@ -100,6 +100,27 @@ red once; re-record them. Calling the engine without the plugin leaves the local
 where `systemProperty("user.language", "en")` and `systemProperty("user.country", "US")` pin it —
 `JAVA_TOOL_OPTIONS` does not, because Gradle hands the test JVM the daemon's locale.
 
+## Time zone: yours to pin
+
+A component that formats a date reads the JVM's default time zone, so one instant is `23:30` in a golden
+recorded in Berlin and `22:30` on a CI runner in UTC. A module whose fixtures show times should say which
+zone they are in, from 0.10.2:
+
+```kotlin
+viddik {
+    timeZone = "UTC"  // an id java.util.TimeZone knows, such as "Europe/Berlin"; unset, the host's
+}
+```
+
+Like the locale, it goes to every JVM that records, verifies or measures design parity, to `viddikLoop`
+as well, and is an input of the tasks. It is not pinned for you, because that would change the goldens of
+every module that shows a time already. An id the JVM does not know fails the build; the JVM itself would
+quietly use GMT. Before 0.10.2, or without the plugin, `systemProperty("user.timezone", "UTC")` on the test
+task does the same.
+
+The current time is another matter: no setting makes `Clock.System.now()` the same twice. Pass the instant
+into the component and give the fixture a fixed one.
+
 ## How a comparison decides
 
 A golden matches when at most **0.05%** of its pixels differ (`tolerancePercent`), a pixel counting as

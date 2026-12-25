@@ -64,6 +64,84 @@ class RegistryCompileTest {
     }
 
     /**
+     * A file without a `package` line (#98). Everything the registry names out of it — the function, the
+     * object a function sits in, a provider, a wrapper — is a bare name there, and the generated package
+     * sees a bare name only through an import. The packaged fixture beside them has to go on resolving.
+     */
+    @Test
+    fun aRegistryOfFixturesWithoutAPackageCompiles() {
+        val work = Files.createTempDirectory("viddik-default-package").toFile()
+        try {
+            val sources = File(work, "src").apply { mkdirs() }
+            val classes = File(work, "classes").apply { mkdirs() }
+            val support =
+                """
+                import androidx.compose.runtime.Composable
+
+                class Labels {
+                    val values: Sequence<String> = sequenceOf(${LABELS.joinToString { "\"$it\"" }})
+                }
+
+                class Frame {
+                    @Composable
+                    fun Wrap(content: @Composable () -> Unit) {
+                        content()
+                    }
+                }
+
+                object Screens {
+                    @Composable
+                    fun Member() {}
+                }
+
+                @Composable
+                fun Plain() {}
+
+                @Composable
+                fun Labelled(label: String) {
+                    label.length
+                }
+                """.trimIndent()
+            File(sources, "Root.kt").writeText(support)
+            File(sources, "Packaged.kt").writeText(
+                "package fixtures\n\n@androidx.compose.runtime.Composable\nfun Plain() {}\n",
+            )
+            val entries =
+                listOf(
+                    ViddikEntry.Static("plain", "Root", 400, -1, "Plain", inDefaultPackage = true),
+                    ViddikEntry.Static(
+                        "member",
+                        "Root",
+                        400,
+                        -1,
+                        "Screens.Member",
+                        wrapperQualifiedName = "Frame",
+                        inDefaultPackage = true,
+                    ),
+                    ViddikEntry.Parameterized(
+                        name = "param",
+                        group = "Root",
+                        width = 400,
+                        height = -1,
+                        qualifiedFunctionName = "Labelled",
+                        providerQualifiedName = "Labels",
+                        darkVariant = true,
+                        wrapperQualifiedName = "Frame",
+                        inDefaultPackage = true,
+                    ),
+                    ViddikEntry.Static("packaged", "Root", 400, -1, "fixtures.Plain"),
+                )
+            registryFiles(entries).forEach { it.writeTo(sources) }
+
+            compile(sources, classes)
+
+            assertEquals(expectedNames(entries), registryNames(classes))
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /**
      * Mostly plain fixtures — the shape that overflowed — with every other shape the emitter knows
      * mixed in, so a chunk boundary is crossed by each of them somewhere.
      */
