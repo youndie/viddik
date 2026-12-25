@@ -13,6 +13,7 @@ kotlin {
             implementation(project(":lib"))
             implementation("org.jetbrains.compose.material3:material3:@COMPOSE@")
             implementation("org.jetbrains.compose.components:components-resources:@COMPOSE@")
+            implementation("org.jetbrains.compose.ui:ui-tooling-preview:@COMPOSE@")
             // more dependencies
         }
         getByName("desktopTest").dependencies { implementation(compose.desktop.currentOs) }

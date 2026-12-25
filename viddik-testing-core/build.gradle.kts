@@ -36,6 +36,9 @@ kotlin {
                 api(libs.junit.jupiter.api)
                 api(libs.junit.vintage.engine)
                 implementation(libs.kotlinx.coroutines.test)
+                // Reads `@Preview` off compiled classes for the edit loop: its retention is binary, so
+                // reflection does not see it.
+                implementation(libs.asm)
             }
         }
 

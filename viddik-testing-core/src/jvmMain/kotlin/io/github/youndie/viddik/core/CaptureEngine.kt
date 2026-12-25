@@ -65,6 +65,13 @@ public fun captureComposable(
     return if (sceneReuseEnabled) CaptureSession.capture(request) else request.captureInItsOwnScene()
 }
 
+/** Content that fills whatever it is given, or a dialog, which auto-height does not measure. */
+internal class TallerThanAutoHeight :
+    IllegalStateException(
+        "Content is taller than the auto-height ceiling ($MAX_AUTO_HEIGHT_CANVAS px) — pass an explicit " +
+            "height to @ViddikScreenshot instead of relying on auto-height.",
+    )
+
 /** One fixture's worth of what a capture needs to know. */
 internal class CaptureRequest(
     val width: Int,
@@ -228,10 +235,7 @@ private fun SkikoComposeUiTest.capture(
 
     if (!request.autoHeight) return full
 
-    check(measuredHeightPx < MAX_AUTO_HEIGHT_CANVAS) {
-        "Content is taller than the auto-height ceiling ($MAX_AUTO_HEIGHT_CANVAS px) — pass an explicit " +
-            "height to @ViddikScreenshot instead of relying on auto-height."
-    }
+    if (measuredHeightPx >= MAX_AUTO_HEIGHT_CANVAS) throw TallerThanAutoHeight()
     return full.getSubimage(
         0,
         0,

@@ -41,9 +41,13 @@ yourModule/build/viddik/loop/viddik show "Buttons - Primary" --json
 It builds the module and draws that one fixture in about a second (0.57 s in a module of 6
 fixtures, 0.90 s in one of 1000, on an idle M4 Mac mini). On Windows it is `viddik.bat`.
 
+The module needs no fixture for this. A plain `@Preview` is drawn too, a `private` one included, as
+`show "<file> - <function>"`; `viddik list` has the names. Such a picture has no golden
+([loop.md](loop.md#plain-previews)).
+
 1. Read the exit code or `status` first. Only `rendered`, exit 0, comes with a picture. On anything else
    there is no file at the old path, and `messages` say why: `compile-error` has file, line and column.
-2. Open the PNG at `png`. It is the golden `viddikRecord` would write from the same sources.
+2. Open the PNG at `png`. For a fixture it is the golden `viddikRecord` would write from the same sources.
 3. `changedSources` has to name the file you edited. `pictureChanged: false` after an edit that should
    show means that this fixture does not draw what you edited.
 4. With a reference in `snapshots/design/`, `design.mismatchPercent` is the distance to it, and

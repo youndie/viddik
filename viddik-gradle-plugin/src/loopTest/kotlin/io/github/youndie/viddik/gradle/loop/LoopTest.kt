@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
 private const val CARD = "Loop - Card"
 private const val OTHER = "Loop - Other"
 private const val FONT = "Loop - Font"
+private const val PLAIN = "Plain - PlainPreview"
 private const val MAIN = "app/src/commonMain/kotlin/app"
 private const val LABELS = "$MAIN/Labels.kt"
 private const val CARD_FILE = "$MAIN/Card.kt"
@@ -139,6 +140,21 @@ class LoopTest {
         )
         assertDrawsTheGolden("Loop - New")
         assertTrue("Loop - New" in project.viddik("list").output.lines())
+    }
+
+    /** Which has no golden to be held to: `viddikRecord` knows nothing of it. */
+    @Test
+    fun `a private preview of the main sources`() {
+        assertTrue(PLAIN in project.viddik("list").output.lines())
+        assertEquals("rendered", project.viddik("show", PLAIN).status)
+        val before = project.picture(PLAIN).readBytes()
+
+        edit("$MAIN/Plain.kt", "plain zero", next())
+
+        val answer = project.viddik("show", PLAIN)
+        assertEquals("rendered", answer.status, "$answer\n${project.log}")
+        assertTrue("Plain.kt" in answer.output, "$answer")
+        assertFalse(before.contentEquals(project.picture(PLAIN).readBytes()), "the picture did not change")
     }
 
     @Test

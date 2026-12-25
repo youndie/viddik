@@ -5,8 +5,11 @@ import io.github.youndie.viddik.core.DesignParityResult
 import io.github.youndie.viddik.core.DesignParityStatus
 import io.github.youndie.viddik.core.DiffCrop
 import io.github.youndie.viddik.core.ImageDiffer
+import io.github.youndie.viddik.core.TallerThanAutoHeight
 import io.github.youndie.viddik.core.ViddikEngine
 import io.github.youndie.viddik.core.captureComposable
+import io.github.youndie.viddik.core.preview.Preview
+import io.github.youndie.viddik.core.preview.PreviewScanner
 import io.github.youndie.viddik.core.writePng
 import java.awt.image.BufferedImage
 import java.io.File
@@ -55,6 +58,8 @@ internal class LoopRenderer(
     private val hot: List<File>,
     private val outDir: File,
     private val designDir: File? = null,
+    /** The module's own compiled classes, which is where its plain `@Preview`s are looked for. */
+    private val previewClasses: List<File> = emptyList(),
     private val timeoutSeconds: Long = RENDER_TIMEOUT_SECONDS,
     private val capture: (ViddikComponent) -> BufferedImage = ::captureFixture,
 ) : LoopDrawing {
@@ -63,14 +68,15 @@ internal class LoopRenderer(
     var stuck: Boolean = false
         private set
 
-    override fun names(): List<String> = generation().use { components(it).map(::nameOf) }
+    override fun names(): List<String> = generation().use { (components(it) + previews(it)).map(::nameOf) }
 
     override fun draw(query: String): LoopDrawing.Drawn =
         generation().use { generation ->
-            val component = pick(components(generation), query)
+            val fixtures = components(generation)
+            val component = pick(fixtures, query) { previews(generation) }
             val image =
                 try {
-                    captureInTime(component)
+                    if (fixtures.any { it === component }) captureInTime(component) else capturePreview(component)
                 } catch (never: TimeoutException) {
                     stuck = true
                     throw LoopDrawing.NoPicture(
@@ -99,6 +105,17 @@ internal class LoopRenderer(
         }
     }
 
+    /**
+     * A preview is as high as its content. A dialog in one is not held by that: it is a window of its own,
+     * and gets a screen to be in. A fixture is told instead, by the recording as well, to name its height.
+     */
+    private fun capturePreview(preview: ViddikComponent): BufferedImage =
+        try {
+            captureInTime(preview)
+        } catch (_: TallerThanAutoHeight) {
+            captureInTime(preview.copy(height = Preview.SCREEN_HEIGHT))
+        }
+
     /** On a thread of its own, because content that never settles never returns either. */
     private fun captureInTime(component: ViddikComponent): BufferedImage {
         val result = CompletableFuture<BufferedImage>()
@@ -124,11 +141,8 @@ internal class LoopRenderer(
             try {
                 Class.forName(REGISTRY_CLASS, true, generation)
             } catch (missing: ClassNotFoundException) {
-                throw LoopDrawing.NoPicture(
-                    LoopAnswer.Status.NO_FIXTURE,
-                    null,
-                    listOf("This module has no @ViddikScreenshot fixtures yet: KSP generated no registry."),
-                )
+                // KSP generated none, because the module has no @ViddikScreenshot fixture.
+                return emptyList()
             }
         return try {
             registry.getMethod("getComponents").invoke(registry.getField("INSTANCE").get(null)) as List<ViddikComponent>
@@ -142,15 +156,39 @@ internal class LoopRenderer(
         }
     }
 
-    /** The exact name wins; otherwise what `--component` accepts, as long as it means one fixture. */
+    private fun previews(generation: Generation) = PreviewScanner(previewClasses, generation).scan()
+
+    /**
+     * The exact name wins; otherwise what `--component` accepts, as long as it means one fixture.
+     *
+     * Previews are only looked at when no fixture answers to [query]. A name that meant one fixture goes
+     * on meaning it, however many previews the module has with that word in them.
+     */
     private fun pick(
-        components: List<ViddikComponent>,
+        fixtures: List<ViddikComponent>,
         query: String,
+        previews: () -> List<ViddikComponent>,
     ): ViddikComponent {
-        components.firstOrNull { nameOf(it) == query }?.let { return it }
+        fixtures.firstOrNull { nameOf(it) == query }?.let { return it }
         val pattern = ViddikEngine.globToRegex(query)
-        val matching = components.filter { pattern.containsMatchIn(nameOf(it)) }
+
+        fun List<ViddikComponent>.matching() = filter { pattern.containsMatchIn(nameOf(it)) }
+        var components = fixtures
+        var matching = fixtures.matching()
+        if (matching.size != 1) {
+            val found = previews()
+            found.firstOrNull { nameOf(it) == query }?.let { return it }
+            components = fixtures + found
+            if (matching.isEmpty()) matching = found.matching()
+        }
         matching.singleOrNull()?.let { return it }
+        if (components.isEmpty()) {
+            throw LoopDrawing.NoPicture(
+                LoopAnswer.Status.NO_FIXTURE,
+                null,
+                listOf("This module has nothing to draw yet: no @ViddikScreenshot fixture and no @Preview."),
+            )
+        }
         val (sentence, names) =
             if (matching.isEmpty()) {
                 "No fixture matches \"$query\". This module has:" to components

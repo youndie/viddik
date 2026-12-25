@@ -1,5 +1,6 @@
 package io.github.youndie.viddik.core.loop
 
+import io.github.youndie.viddik.core.preview.Preview
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,6 +56,37 @@ class LoopRendererTest {
         val names = renderer.names()
         val part = names.first { name -> names.count { name in it } > 1 }
         assertEquals(part, renderer.draw(part).fixture)
+    }
+
+    private val withPreviews by lazy {
+        val classes =
+            File(
+                LoopRendererTest::class.java.protectionDomain.codeSource.location
+                    .toURI(),
+            )
+        LoopRenderer(hot = emptyList(), outDir = out, previewClasses = listOf(classes))
+    }
+
+    @Test
+    fun `a plain preview is drawn by its name and listed with the fixtures`() {
+        val name = "PlainPreviews - PrivatePreview"
+        assertTrue(withPreviews.names().containsAll(listOf(FIXTURE, name)))
+        assertEquals(name, withPreviews.draw(name).fixture)
+        assertEquals(name, withPreviews.draw("privatepreview").fixture)
+    }
+
+    /** The height a preview is held to does not reach into it: a dialog has the whole window. */
+    @Test
+    fun `a dialog of a preview without a height has a screen to be in`() {
+        val drawn = withPreviews.draw("PlainPreviews - DialogPreview")
+        assertTrue(drawn.height in 1..Preview.SCREEN_HEIGHT, "${drawn.width}x${drawn.height}")
+    }
+
+    @Test
+    fun `a name that means one fixture goes on meaning it`() {
+        val names = renderer.names()
+        val query = names.first { name -> names.count { name in it } == 1 }
+        assertEquals(query, withPreviews.draw(query.uppercase()).fixture)
     }
 
     /** Not a real render: one left running would share this JVM with the scenes of every other test. */
