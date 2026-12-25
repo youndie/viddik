@@ -86,7 +86,7 @@ internal fun Project.wireLoop(
         task.toolingClasspath.from(configurations.detachedConfiguration(dependencies.gradleTestKit()))
         task.jvmArguments.set(
             provider {
-                record.get().allJvmArgs.filterNotNull() +
+                loopArguments(record.get().allJvmArgs.filterNotNull()) +
                     designProperties.map { (key, value) -> "-D$key=$value" }
             },
         )
@@ -133,6 +133,17 @@ internal fun Project.wireLoop(
         )
     }
 }
+
+/**
+ * The recording's JVM arguments, without its agents. A coverage plugin attaches one to every test task and
+ * has another task put the jar on disk first — Kover does — which a list of arguments does not say: the
+ * process would be started with an agent nobody has unpacked, and end there. It would have nothing to
+ * measure either.
+ */
+internal fun loopArguments(ofRecording: List<String>): List<String> =
+    ofRecording.filterNot { AGENTS.any(it::startsWith) }
+
+private val AGENTS = listOf("-javaagent:", "-agentpath:", "-agentlib:")
 
 private fun requireSupportedGradle() {
     if (GradleVersion.current().baseVersion >= GradleVersion.version(OLDEST_GRADLE)) return
