@@ -47,7 +47,7 @@ answer has the share of pixels that differ from it, and the three panels side by
 
 ## Plain `@Preview`s
 
-The `@Preview`s a module has already are drawn as they are: nothing to annotate, `private` ones included.
+From 0.10.3 the `@Preview`s a module has already are drawn as they are: nothing to annotate, `private` ones included.
 
 ```
 yourModule/build/viddik/loop/viddik show "HomeScreen - HomeScreenPreview"

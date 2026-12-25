@@ -93,7 +93,7 @@ viddik {
 | `sceneReuse` | `true` | serve every capture from one Compose scene |
 | `kspDeclarationSnapshot` | `true` | let KSP see only declarations, so body edits don't re-run it |
 | `locale` | `"en-US"` | default locale of the screenshot JVMs; `null` keeps the host's ([portability.md](portability.md#locale-pinned-for-you)) |
-| `timeZone` | the host's | default time zone of the screenshot JVMs, such as `"UTC"`; from 0.10.2 ([portability.md](portability.md#time-zone-yours-to-pin)) |
+| `timeZone` | the host's | default time zone of the screenshot JVMs, such as `"UTC"`; from 0.10.3 ([portability.md](portability.md#time-zone-yours-to-pin)) |
 | `headless` | `true` | start the screenshot JVMs with `java.awt.headless`, so they open no Dock icon or taskbar entry; `false` for a fixture that touches AWT ([running.md](running.md#no-windows-no-dock-icons)) |
 | `glyphCheck` | off | fail a fixture whose text the font cannot draw ([portability.md](portability.md#glyphs-the-font-does-not-have)) |
 | `glyphCheckFont` | bundled Roboto | the font `glyphCheck` reads |
