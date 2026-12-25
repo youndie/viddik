@@ -1,5 +1,6 @@
 package io.github.youndie.viddik.gradle
 
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 
 /**
@@ -302,6 +303,24 @@ public interface ViddikExtension {
      * JUnit 5 and cannot be common, so it is emitted by the JVM run alone.
      */
     public val showroomTargets: Property<Boolean>
+
+    /**
+     * Whether the module's plain `@Preview` functions get goldens too, beside its `@ViddikScreenshot`
+     * fixtures or without any. Off by default.
+     *
+     * They are found in the compiled main classes of the JVM target, `private` ones included, under the
+     * names `viddik list` gives them. A function with both annotations is a fixture and is not drawn
+     * twice. Turning this on means recording: until then `viddikVerify` fails for every preview without
+     * a golden.
+     */
+    public val previewGoldens: Property<Boolean>
+
+    /**
+     * Previews that [previewGoldens] leaves out, in the syntax of `--component`: a part of
+     * `"<group> - <name>"`, with `*` and `?` as wildcards. For what cannot hold a golden, such as a
+     * preview of the current time or one that is never idle.
+     */
+    public val previewGoldensExclude: ListProperty<String>
 
     /**
      * Version of the `io.github.youndie.viddik:viddik-*` artifacts to add when [addDependencies] is on.

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -22,6 +23,7 @@ private const val MAIN = "app/src/commonMain/kotlin/app"
 private const val LABELS = "$MAIN/Labels.kt"
 private const val CARD_FILE = "$MAIN/Card.kt"
 private const val BUILD_FILE = "app/build.gradle.kts"
+private const val PREVIEW_GOLDENS = "locale = \"en-US\"\n    previewGoldens = true"
 private const val FIXTURES = "app/src/desktopTest/kotlin/app/Fixtures.kt"
 
 /**
@@ -75,7 +77,15 @@ class LoopTest {
             assertTrue(changed in answer.output, "$changed is not named in $answer")
             assertFalse(before.contentEquals(picture), "the picture did not change")
         }
-        assertArrayEquals(project.recorded(fixture), picture, "the loop and viddikRecord disagree")
+        val golden = project.recorded(fixture)
+        if (!golden.contentEquals(picture)) {
+            // Which of the two is the old one is only told by looking, and the next test draws over both.
+            val kept = File(base, "disagreement").apply { mkdirs() }
+            File(kept, "loop.png").writeBytes(picture)
+            File(kept, "recorded.png").writeBytes(golden)
+            project.file("app/build.gradle.kts").copyTo(File(kept, "build.gradle.kts.txt"), overwrite = true)
+            fail<Unit>("the loop and viddikRecord disagree, see $kept\n$answer\n${project.log}")
+        }
         lastPicture = picture
     }
 
@@ -142,19 +152,20 @@ class LoopTest {
         assertTrue("Loop - New" in project.viddik("list").output.lines())
     }
 
-    /** Which has no golden to be held to: `viddikRecord` knows nothing of it. */
+    /** Held to a golden like the others, which it has with `previewGoldens` only. */
     @Test
     fun `a private preview of the main sources`() {
         assertTrue(PLAIN in project.viddik("list").output.lines())
-        assertEquals("rendered", project.viddik("show", PLAIN).status)
-        val before = project.picture(PLAIN).readBytes()
+        edit(BUILD_FILE, "locale = \"en-US\"", PREVIEW_GOLDENS)
+        try {
+            assertDrawsTheGolden(PLAIN)
 
-        edit("$MAIN/Plain.kt", "plain zero", next())
+            edit("$MAIN/Plain.kt", "plain zero", next())
 
-        val answer = project.viddik("show", PLAIN)
-        assertEquals("rendered", answer.status, "$answer\n${project.log}")
-        assertTrue("Plain.kt" in answer.output, "$answer")
-        assertFalse(before.contentEquals(project.picture(PLAIN).readBytes()), "the picture did not change")
+            assertDrawsTheGolden(PLAIN, changed = "Plain.kt")
+        } finally {
+            edit(BUILD_FILE, PREVIEW_GOLDENS, "locale = \"en-US\"")
+        }
     }
 
     @Test

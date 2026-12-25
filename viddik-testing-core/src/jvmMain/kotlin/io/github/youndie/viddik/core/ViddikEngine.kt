@@ -1,9 +1,12 @@
 package io.github.youndie.viddik.core
 
 import io.github.youndie.viddik.annotations.ViddikComponent
+import io.github.youndie.viddik.core.preview.PreviewScanner
+import io.github.youndie.viddik.core.preview.drawingPreview
 import org.junit.jupiter.api.DynamicTest
 import java.awt.image.BufferedImage
 import java.io.File
+import java.lang.reflect.InvocationTargetException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
@@ -11,6 +14,9 @@ import javax.imageio.ImageIO
 private const val RECORD_MODE_ENV = "VIDDIK_RECORD_MODE"
 private const val FORCE_RECORD_PROPERTY = "viddik.forceRecord"
 private const val FILTER_PROPERTY = "viddik.filter"
+private const val PREVIEW_CLASSES_PROPERTY = "viddik.previewClasses"
+private const val PREVIEW_EXCLUDE_PROPERTY = "viddik.previewExclude"
+private const val PREVIEW_EXCLUDE_SEPARATOR = '|'
 private const val SNAPSHOTS_DIR_PROPERTY = "viddik.snapshotsDir"
 private const val REPORTS_DIR_PROPERTY = "viddik.reportsDir"
 private const val TOLERANCE_PERCENT_PROPERTY = "viddik.tolerancePercent"
@@ -509,7 +515,70 @@ public object ViddikEngine {
         components: List<ViddikComponent>,
         shard: Int = 0,
         shards: Int = 1,
+    ): List<DynamicTest> = dynamicTests(components, previews = emptyList(), shard, shards)
+
+    /**
+     * [dynamicTests] over everything the module this runs in has to draw: the fixtures of its registry,
+     * if it has one, and its plain `@Preview`s. It is what `viddik { previewGoldens = true }` generates a
+     * call to.
+     *
+     * The previews are those of the compiled classes in `viddik.previewClasses`, without the ones that
+     * `viddik.previewExclude` names in the syntax of `--component`.
+     */
+    public fun moduleTests(
+        shard: Int = 0,
+        shards: Int = 1,
     ): List<DynamicTest> {
+        val loader = ViddikEngine::class.java.classLoader
+        val fixtures =
+            try {
+                GeneratedRegistry.components(loader).orEmpty()
+            } catch (failure: InvocationTargetException) {
+                throw failure.targetException
+            }
+        val classes =
+            System
+                .getProperty(PREVIEW_CLASSES_PROPERTY)
+                .orEmpty()
+                .split(File.pathSeparatorChar)
+                .filter { it.isNotBlank() }
+                .map(::File)
+        val excluded =
+            System
+                .getProperty(PREVIEW_EXCLUDE_PROPERTY)
+                .orEmpty()
+                .split(PREVIEW_EXCLUDE_SEPARATOR)
+                .filter { it.isNotBlank() }
+                .map(::globToRegex)
+        val previews =
+            PreviewScanner(classes, loader)
+                .scan(fixtures)
+                .filter { preview -> excluded.none { it.containsMatchIn(displayNameFor(preview)) } }
+        requireSomething(fixtures + previews, classes)
+        return dynamicTests(fixtures, previews, shard, shards)
+    }
+
+    /** A test class with no tests in it passes, and a run that drew nothing must not. */
+    internal fun requireSomething(
+        components: List<ViddikComponent>,
+        classes: List<File>,
+    ) {
+        check(components.isNotEmpty()) {
+            "`viddik { previewGoldens = true }` found nothing to draw: this module has no @ViddikScreenshot " +
+                "fixture, and no @Preview that is not excluded in ${classes.joinToString { it.path }}. A preview " +
+                "in androidMain is not among them, and neither is one with the old " +
+                "androidx.compose.desktop.ui.tooling.preview.Preview."
+        }
+    }
+
+    internal fun dynamicTests(
+        fixtures: List<ViddikComponent>,
+        previews: List<ViddikComponent>,
+        shard: Int,
+        shards: Int,
+    ): List<DynamicTest> {
+        val components = fixtures + previews
+        val previewNames = previews.map(::displayNameFor).toSet()
         require(shards >= 1 && shard in 0 until shards) { "shard $shard of $shards is not a shard" }
 
         val pattern = System.getProperty(FILTER_PROPERTY)?.takeIf { it.isNotBlank() }
@@ -526,7 +595,8 @@ public object ViddikEngine {
         // filter that matches nothing *anywhere*.
         if (pattern != null && matching.isEmpty()) {
             error(
-                "No @ViddikScreenshot component matches $FILTER_PROPERTY=\"$pattern\". " +
+                "No @ViddikScreenshot component ${if (previews.isEmpty()) "" else "or @Preview "}" +
+                    "matches $FILTER_PROPERTY=\"$pattern\". " +
                     "This module has: ${components.joinToString { "\"${displayNameFor(it)}\"" }}",
             )
         }
@@ -535,7 +605,7 @@ public object ViddikEngine {
         // summary it rewrites — so it is not split: shard 0 measures everything and the others
         // contribute nothing. Splitting it would mean merging the report in the Gradle task.
         if (designParityMode) {
-            return if (shard == 0) designParityTests(matching, components) else emptyList()
+            return if (shard == 0) designParityTests(matching, components, previewNames) else emptyList()
         }
 
         // Every shard sees the same list in the same order and takes every Nth of it. It has to
@@ -553,9 +623,9 @@ public object ViddikEngine {
 
         val tests =
             if (recordMode) {
-                recordTests(ordered)
+                recordTests(ordered, previewNames)
             } else {
-                verifyTests(ordered, components)
+                verifyTests(ordered, components, previewNames)
             }
 
         // A reused scene outlives the fixtures by construction, so somebody has to end it: the
@@ -576,14 +646,17 @@ public object ViddikEngine {
      * construction, and a task that writes nothing and says nothing reads the same as one that never
      * ran. The summary is the run saying which of the two it was.
      */
-    internal fun recordTests(selected: List<ViddikComponent>): List<DynamicTest> {
+    internal fun recordTests(
+        selected: List<ViddikComponent>,
+        previews: Set<String> = emptySet(),
+    ): List<DynamicTest> {
         // A shard with nothing in it has nothing to say either. Its summary was "all 0 golden(s) already
         // pass", printed beside the shard whose one fixture had just failed.
         if (selected.isEmpty()) return emptyList()
         val names = selected.map(::displayNameFor)
         val perFixture =
             selected.map { component ->
-                DynamicTest.dynamicTest(displayNameFor(component)) { verify(component) }
+                DynamicTest.dynamicTest(displayNameFor(component)) { drawing(component, previews) { verify(it) } }
             }
         return perFixture + DynamicTest.dynamicTest(RECORD_SUMMARY_TEST_NAME) { println(RecordTally.summary(names)) }
     }
@@ -600,6 +673,7 @@ public object ViddikEngine {
     private fun designParityTests(
         selected: List<ViddikComponent>,
         all: List<ViddikComponent>,
+        previews: Set<String>,
     ): List<DynamicTest> {
         val designDir = defaultDesignDir
         val reportsDir = defaultDesignReportsDir
@@ -620,7 +694,10 @@ public object ViddikEngine {
         val perFixture =
             selected.map { component ->
                 DynamicTest.dynamicTest("${displayNameFor(component)} [design]") {
-                    val result = designParity(component, designDir, reportsDir, tolerancePercent, channelTolerance)
+                    val result =
+                        drawing(component, previews) {
+                            designParity(it, designDir, reportsDir, tolerancePercent, channelTolerance)
+                        }
                     report.record(result)
                     val complaint =
                         when (result.status) {
@@ -672,11 +749,12 @@ public object ViddikEngine {
     private fun verifyTests(
         selected: List<ViddikComponent>,
         module: List<ViddikComponent>,
+        previews: Set<String>,
     ): List<DynamicTest> {
         if (selected.isEmpty()) return emptyList()
         val perFixture =
             selected.map { component ->
-                DynamicTest.dynamicTest(displayNameFor(component)) { verify(component) }
+                DynamicTest.dynamicTest(displayNameFor(component)) { drawing(component, previews) { verify(it) } }
             }
         val goldenNames = module.map(::fileNameFor).toSet()
         return perFixture +
@@ -684,6 +762,12 @@ public object ViddikEngine {
                 VerifyReport.writeSummary(defaultReportsDir, goldenNames)
             }
     }
+
+    private fun <T> drawing(
+        component: ViddikComponent,
+        previews: Set<String>,
+        draw: (ViddikComponent) -> T,
+    ): T = if (displayNameFor(component) in previews) drawingPreview(component, draw) else draw(component)
 
     /** Width, then canvas height, then name, so a run visits each scene size once. */
     private val bySize =

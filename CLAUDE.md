@@ -239,7 +239,7 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     IDE preview pane, by Android's screenshot tooling and by viddik. The legacy
     `androidx.compose.desktop.ui.tooling.preview.Preview` is deliberately not read — it cannot serve
     Android, which is the whole reason for reading `@Preview` at all. Bare `@Preview` is **not**
-    scanned here (the loop finds them another way, see "Plain previews" there): `@ViddikScreenshot` stays the opt-in, because capturing every preview in a codebase would
+    scanned here (the loop and `previewGoldens` find them another way, see "Plain previews" under the loop): `@ViddikScreenshot` stays the opt-in, because capturing every preview in a codebase would
     turn IDE-only previews into goldens, most of which cannot render headless (the official Android
     tool reached the same conclusion with its own separate `@PreviewTest` marker).
     - `uiMode` and `darkVariant` are different questions and must not be conflated: `uiMode =
@@ -849,7 +849,19 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     - A preview is held to 800 px of height, which a `Dialog` in it does not see: one that fills its window met
       the auto-height ceiling. `TallerThanAutoHeight` is caught for a preview, which is drawn again at 800, and
       not for a fixture, which `viddikRecord` refuses as well.
-    - They have no golden, so `loopTest` can only hold one to having changed.
+    - **`viddik { previewGoldens = true }` gives them goldens.** The test class then comes from
+      `ViddikGenerateTestsTask` and calls `ViddikEngine.moduleTests`, which looks the registry up by name
+      (`GeneratedRegistry`): a module of previews alone has none, so generated code cannot refer to it, and KSP
+      has nothing to run on there. The processor is told `generateTests=false`, as for `showroomTargets`. Off by
+      default, and not to be turned on in a patch: every module with previews would fail its next verify.
+      `samples/previews-only` is that shape, `loopTest` holds the loop's picture to the golden.
+    - **A golden's name must be the same in the next process and nobody else's.** `State(onClick=…$$Lambda/0x…@hash)`
+      out of a provider is another name every time, so identity hashes are cut (`IDENTITY`). Uniqueness is judged by
+      `fileNameFor` in lower case, not by the name: `День` and `Ночь` are both `____.png`. Fixtures have neither
+      guard: the processor writes `toString()` as it is.
+    - `@ViddikScreenshot` has binary retention since, or a fixture in `commonMain` with `@Preview` on it would be
+      drawn twice.
+    - Goldens on the same two outside projects: 764 of 764 recorded and verified in a new JVM (25.12.2026).
     - Tried on two outside projects with no change to their sources (25.12.2026): 13 of 13 in TeishuCan, and in
       three modules of aktual one variant of each of the 112 functions, 111 at first and the dialog above since.
       A picture there takes 1.3-1.7 s without an edit and 4-8 s after one, nearly all of it Gradle.
@@ -1208,6 +1220,8 @@ at whatever version `gradle.properties` currently states.
   once put the showroom directory on `commonMain` (issue #44), and `:fixtures`, with the feature on,
   could not see it. CI runs `build` on it, not only `viddikRecord`: the failure needs
   `kspCommonMainKotlinMetadata` in the task graph, and a record alone does not schedule it.
+- `samples/previews-only` — plain `@Preview`s in `commonMain` and nothing of viddik's: no fixture, no test source,
+  no registry. `previewGoldens` on, one preview excluded because it is random.
 - `samples/android-app` — `com.android.application`. **No `org.jetbrains.kotlin.android`**: AGP 9 has
   Kotlin support built in and refuses the plugin by name if you add it. Plugin versions are declared
   once in `samples/build.gradle.kts` with `apply false`, because Gradle rejects a versioned request

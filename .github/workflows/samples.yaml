@@ -43,6 +43,14 @@ jobs:
         working-directory: samples
         run: ../gradlew :goldens-only:build --no-daemon
 
+      # No fixture, no test source and no registry: only here is the test class the plugin's alone.
+      # Verified as well, which on the machine that recorded says the names and pixels hold in a new JVM.
+      - name: Record and verify a module of plain previews
+        working-directory: samples
+        run: |
+          ../gradlew :previews-only:viddikRecord --no-daemon
+          ../gradlew :previews-only:build :previews-only:viddikVerify --no-daemon
+
       - name: Build the Android showroom app
         working-directory: samples
         run: ../gradlew :android-app:assembleDebug --no-daemon
