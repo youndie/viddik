@@ -800,6 +800,12 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     version only somebody else's build read stays unknown: Gradle's own hash of a file is not public API, and
     the inode's change time, which would tell, does not exist on Windows and is late for every file `rsync -t`
     brings. `docs/loop.md` says so.
+  - **The loop builds with `--no-watch-fs`.** Watching, Gradle takes a file for unchanged until the system has said
+    otherwise, and an edit followed at once by a question can overtake that message. On a Mac mini at a load of 25 to
+    35 it was 2 old pictures in 88 edits, answered `rendered` and naming the very file as changed; without watching, 0 in
+    110 under the same load and 0 in 315 at 16 to 25. 0.10.0 and 0.10.1 have this. It showed as a flaky test: `a
+    caller that hangs up during a restart` waited for a restart that an unseen `build.gradle.kts` never asked for.
+    It costs nothing measurable: 0.54 s in the test project, and in aktual a build with nothing to do took 0.35 s.
   - **A caller that hangs up must not matter.** Its reply throws, and once from the `catch` as well: the count
     of running work is in a `finally` (`LoopActivity`), and `replace` ends the process in one, since the watcher
     has already stopped by then.

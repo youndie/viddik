@@ -81,6 +81,8 @@ An old picture passed for a new one is worse than none, so that is what most of 
 
 - Gradle compiles. It knows that an `inline` body, a constant, a resource or another module changed the
   screen; the loop does not guess.
+- Gradle is asked to look at the files itself (`--no-watch-fs`) rather than to wait for the system to say
+  that one changed. On a busy machine that message can come after the build has started.
 - The earlier pictures are deleted before anything else happens. If the answer is not `rendered`, there
   is no picture.
 - The content of every source and build file is read before the build and again after the render. An

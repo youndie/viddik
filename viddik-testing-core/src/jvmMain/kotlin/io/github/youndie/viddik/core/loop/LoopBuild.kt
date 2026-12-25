@@ -119,7 +119,10 @@ internal class GradleLoopBuild(
             value: Any,
         ) = launcherType.getMethod(name, type).invoke(launcher, value)
         call("forTasks", Array<String>::class.java, arrayOf(task))
-        call("withArguments", Array<String>::class.java, arrayOf("--quiet", "--console=plain"))
+        // Without watching the file system, Gradle looks at the files itself. Watching, it takes a file for
+        // unchanged until the system has told it otherwise, and on a busy machine that can come after the
+        // build has begun: the edit is not compiled, and the old picture passes for a new one.
+        call("withArguments", Array<String>::class.java, arrayOf("--quiet", "--console=plain", "--no-watch-fs"))
         // The JVM of the daemon that is already running. Another one, equally good, would mean a
         // second daemon with nothing warm in it.
         call("setJavaHome", File::class.java, javaHome)
