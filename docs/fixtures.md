@@ -60,7 +60,7 @@ its name and size once and every tool agrees on them.
 
 `@ViddikScreenshot` stays the opt-in and isn't going away: scanning every `@Preview` in a codebase
 would silently turn previews written purely for the IDE into goldens, including the many that can't
-render headless at all.
+render headless at all. To look at one without a golden, [the loop](loop.md#plain-previews) draws it as it is.
 
 | `@Preview` field | becomes |
 |---|---|

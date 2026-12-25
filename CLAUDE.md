@@ -239,7 +239,7 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     IDE preview pane, by Android's screenshot tooling and by viddik. The legacy
     `androidx.compose.desktop.ui.tooling.preview.Preview` is deliberately not read — it cannot serve
     Android, which is the whole reason for reading `@Preview` at all. Bare `@Preview` is **not**
-    scanned: `@ViddikScreenshot` stays the opt-in, because capturing every preview in a codebase would
+    scanned here (the loop finds them another way, see "Plain previews" there): `@ViddikScreenshot` stays the opt-in, because capturing every preview in a codebase would
     turn IDE-only previews into goldens, most of which cannot render headless (the official Android
     tool reached the same conclusion with its own separate `@PreviewTest` marker).
     - `uiMode` and `darkVariant` are different questions and must not be conflated: `uiMode =
@@ -825,6 +825,28 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     runner sees any of this, its own loader has every resource: `LoopResourceFontTest` starts a process.
   - The loop does not report a font that is not there. `viddikRecord` draws the same fallback for a mistyped
     name, so the picture *is* the golden; Compose drops the exception, and a warning would belong to both.
+  - **Agents of the recording are left out** (`loopArguments`). A coverage plugin attaches `-javaagent:` to every
+    `Test` task and has a task of its own unpack the jar, a dependency `allJvmArgs` does not carry: in the first
+    outside project with Kover the process ended at once, `Error opening zip file or JAR manifest missing`.
+  - **Plain previews** (`core.preview`). `PreviewScanner` reads the module's compiled main classes with ASM, not the
+    sources with KSP, and calls what it finds through `ComposableMethod`. Of 637 previews in 16 public Compose
+    Multiplatform projects (December 2026) 79% are in `commonMain`, which a KSP run over the test source set sees
+    as a library, and 69% are `private`, which no generated code can call. Both `Preview` annotations have binary
+    retention, so they are in the class file and invisible to reflection; the old desktop one has source
+    retention and cannot be found at all.
+    - Fixtures come first: previews are scanned only for `list` or when no fixture answers, so a name
+      that meant one fixture before a module had previews still does, and a fixture costs no scan.
+    - An argument of a value class (`Color`) arrives boxed from the provider and is a primitive in the
+      function's signature: `unboxed`. Without it, `argument type mismatch`.
+    - A provider runs during the scan, for `list` too. One that throws is kept and thrown to whoever asks for
+      that picture, and to nobody else.
+    - A preview is held to 800 px of height, which a `Dialog` in it does not see: one that fills its window met
+      the auto-height ceiling. `TallerThanAutoHeight` is caught for a preview, which is drawn again at 800, and
+      not for a fixture, which `viddikRecord` refuses as well.
+    - They have no golden, so `loopTest` can only hold one to having changed.
+    - Tried on two outside projects with no change to their sources (25.12.2026): 13 of 13 in TeishuCan, and in
+      three modules of aktual one variant of each of the 112 functions, 111 at first and the dialog above since.
+      A picture there takes 1.3-1.7 s without an edit and 4-8 s after one, nearly all of it Gradle.
   - **Time it on a machine that does nothing else, and check that it does.** Under WSL the load of the
     Windows side is invisible: at 100% there the median was 1.3 s, with single pictures past ten, while
     `top` inside Linux showed 85% idle. The published numbers are an idle M4's.

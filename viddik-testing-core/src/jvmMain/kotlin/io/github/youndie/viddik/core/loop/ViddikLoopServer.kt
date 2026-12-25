@@ -74,7 +74,13 @@ public object ViddikLoopServer {
                 locale = Locale.forLanguageTag(manifest.one("gradle-locale")),
                 task = manifest.one("task"),
             )
-        private val renderer = LoopRenderer(manifest.files("hot"), files.out, File(manifest.one("design")))
+        private val renderer =
+            LoopRenderer(
+                hot = manifest.files("hot"),
+                outDir = files.out,
+                designDir = File(manifest.one("design")),
+                previewClasses = manifest.files("preview-classes"),
+            )
         private val session =
             LoopSession(
                 build = build,

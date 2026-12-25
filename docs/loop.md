@@ -21,7 +21,7 @@ rendered  Buttons - Primary  400x56
 On Windows the script is `viddik.bat`. The module needs nothing it does not have for `viddikRecord`: no
 Android target, no other JDK, no repository beyond the ones in the README.
 
-The picture is the golden: the same renderer, fonts, locale and JVM settings as `viddikRecord`, and
+The picture of a fixture is the golden: the same renderer, fonts, locale and JVM settings as `viddikRecord`, and
 CI compares the two byte for byte after each kind of edit, on Linux, macOS and Windows. So what looks
 right here is what `viddikVerify` will hold the module to, on any of the three.
 
@@ -44,6 +44,36 @@ right here is what `viddikVerify` will hold the module to, on any of the three.
 If the module has a design reference for the fixture ([design-parity.md](design-parity.md)), the
 answer has the share of pixels that differ from it, and the three panels side by side in
 `out/design/`.
+
+## Plain `@Preview`s
+
+The `@Preview`s a module has already are drawn as they are: nothing to annotate, `private` ones included.
+
+```
+yourModule/build/viddik/loop/viddik show "HomeScreen - HomeScreenPreview"
+```
+
+The name is the file and the function, with the preview's own name after it when it has one: `HomeScreen -
+HomeScreenPreview - Dark`. A `group` on the annotation replaces the file. Two that would be called the
+same get their package in front. `list` has them after the fixtures, and `show "part of a name"` looks
+at them only if no fixture has that part.
+
+They are found in the compiled main classes of the JVM target, so a preview in `commonMain` or in the
+target's own source set is, and one in `androidMain` is not. What it stands in is what an IDE gives it:
+
+- `LocalInspectionMode` is on, and `isSystemInDarkTheme()` is what `uiMode` says;
+- `widthDp`, `heightDp`, `fontScale`, `showBackground`, `backgroundColor` and the size in a `spec:` device
+  are used. `locale`, `apiLevel`, `wallpaper` and named devices are not;
+- without a size it is 400 wide and as high as its content, up to 800. `showSystemUi` makes it 800 high,
+  without drawing any system UI. A dialog that fills its window is 800 high too;
+- multipreviews, `@PreviewParameter` with its `limit`, `@PreviewWrapper` and parameters with default values
+  work.
+
+They have no golden. `viddikRecord` and `viddikVerify` take `@ViddikScreenshot` functions only
+([fixtures.md](fixtures.md#metadata-from-preview)).
+
+The old `androidx.compose.desktop.ui.tooling.preview.Preview` is not found: the compiler does not write it
+into the class file. Import `androidx.compose.ui.tooling.preview.Preview` instead.
 
 ## Why it does not show an old picture
 
@@ -122,7 +152,8 @@ directory or none.
   viddik builds with.
 - One fixture per question, and one question at a time: a second waits for the first. A new question
   deletes the last one's picture, so read or copy it before asking again.
-- Only `@ViddikScreenshot` fixtures. A bare `@Preview` is not drawn.
+- A preview that animates on a frame loop of its own never comes to rest and is not drawn. Such a one has to
+  be a `@ViddikScreenshot` with [`captureAtMillis`](fixtures.md#content-that-never-settles-captureatmillis).
 - A `Font(resource = …)` whose file does not exist is drawn in the system's face without a word, by Compose
   and so by `viddikRecord` too. The answer is `rendered`: the picture is the golden.
 - Builds of the loop get what is in `gradle.properties` and not the `-P` of the command that started it.

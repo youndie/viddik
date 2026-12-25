@@ -47,6 +47,7 @@ internal fun Project.wireLoop(
     recordTask: String,
     runtime: Configuration,
     runtimeClasspath: FileCollection,
+    mainClasses: FileCollection,
     designDir: String,
     snapshotsDir: String,
     reportsDir: String,
@@ -118,6 +119,9 @@ internal fun Project.wireLoop(
                 "source-exclude" to listOf(snapshotsDir, reportsDir, designDir).map { file(it).absolutePath },
             ),
         )
+        // Where `@Preview`s are looked for. Listed whether or not they exist yet; the build behind every
+        // picture is what fills them, the test classes being compiled against them.
+        task.settings.put("preview-classes", provider { mainClasses.files.map { it.absolutePath } })
         task.settings.put(
             "idle-seconds",
             providers.gradleProperty(IDLE_PROPERTY).orElse(IDLE_SECONDS).map(::listOf),

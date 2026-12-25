@@ -38,6 +38,9 @@ For an agent or a script that edits a composable and wants to see it, a process 
 yourModule/build/viddik/loop/viddik show "Buttons - Primary"      # after every edit
 ```
 
+It draws the plain `@Preview`s the module has already as well, `private` ones included, with nothing to
+annotate: `viddik list` names them.
+
 The golden's own pixels in 0.57 s where `viddikRecord` takes 1.65 s (6 fixtures; 0.90 s and 2.04 s with
 1000; medians, idle Mac mini M4). What it cannot draw as it is now, it says, and leaves no picture:
 [docs/loop.md](docs/loop.md).

@@ -124,6 +124,7 @@ public class ViddikPlugin : Plugin<Project> {
      */
     private class ModuleShape(
         val layout: ViddikLayout,
+        val mainClassesDirs: FileCollection,
         val testClassesDirs: FileCollection,
         val runtimeClasspath: FileCollection,
         /** The configuration behind [runtimeClasspath], for what only a resolution knows. */
@@ -185,6 +186,10 @@ public class ViddikPlugin : Plugin<Project> {
         val testCompilation = jvmTarget.compilations.getByName(TEST_COMPILATION)
         return ModuleShape(
             layout = jvmTarget.layout(),
+            mainClassesDirs =
+                jvmTarget.compilations
+                    .getByName(MAIN_COMPILATION)
+                    .output.classesDirs,
             testClassesDirs = testCompilation.output.classesDirs,
             runtimeClasspath = files(testCompilation.output.allOutputs, testCompilation.runtimeDependencyFiles),
             runtime = configurations.getByName(testCompilation.runtimeDependencyConfigurationName),
@@ -203,13 +208,11 @@ public class ViddikPlugin : Plugin<Project> {
         )
 
     private fun Project.jvmShape(): ModuleShape {
-        val testSourceSet =
-            extensions
-                .getByType(JavaPluginExtension::class.java)
-                .sourceSets
-                .getByName("test")
+        val sourceSets = extensions.getByType(JavaPluginExtension::class.java).sourceSets
+        val testSourceSet = sourceSets.getByName("test")
         return ModuleShape(
             layout = ViddikLayout.forJvm(),
+            mainClassesDirs = sourceSets.getByName("main").output.classesDirs,
             testClassesDirs = testSourceSet.output.classesDirs,
             runtimeClasspath = testSourceSet.runtimeClasspath,
             runtime = configurations.getByName(testSourceSet.runtimeClasspathConfigurationName),
@@ -524,6 +527,7 @@ public class ViddikPlugin : Plugin<Project> {
             recordTask = RECORD_TASK,
             runtime = module.runtime,
             runtimeClasspath = module.runtimeClasspath,
+            mainClasses = module.mainClassesDirs,
             designDir = designDir,
             snapshotsDir = snapshotsDir,
             reportsDir = extension.reportsDir.getOrElse(DEFAULT_REPORTS_DIR),
