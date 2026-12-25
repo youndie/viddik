@@ -17,17 +17,27 @@ internal const val REGISTRY_NAME = "GeneratedViddikRegistry"
 internal sealed class ViddikEntry {
     abstract val group: String
 
+    abstract val qualifiedFunctionName: String
+
+    /**
+     * Whether the fixture's file has no `package` line. Its qualified name is then a bare one, which the
+     * package the registry is generated into sees only through an import (#98). Said by whoever has the
+     * declaration, since `Screens.Login` reads the same whether `Screens` is a package or an object.
+     */
+    abstract val inDefaultPackage: Boolean
+
     data class Static(
         val name: String,
         override val group: String,
         val width: Int,
         val height: Int,
-        val qualifiedFunctionName: String,
+        override val qualifiedFunctionName: String,
         val forceDark: Boolean = false,
         val fontScale: Float = 1f,
         val tolerancePercent: Double? = null,
         val wrapperQualifiedName: String? = null,
         val captureAtMillis: Long? = null,
+        override val inDefaultPackage: Boolean = false,
     ) : ViddikEntry()
 
     data class Parameterized(
@@ -35,7 +45,7 @@ internal sealed class ViddikEntry {
         override val group: String,
         val width: Int,
         val height: Int,
-        val qualifiedFunctionName: String,
+        override val qualifiedFunctionName: String,
         val providerQualifiedName: String,
         val darkVariant: Boolean,
         val forceDark: Boolean = false,
@@ -43,6 +53,7 @@ internal sealed class ViddikEntry {
         val tolerancePercent: Double? = null,
         val wrapperQualifiedName: String? = null,
         val captureAtMillis: Long? = null,
+        override val inDefaultPackage: Boolean = false,
     ) : ViddikEntry()
 }
 
@@ -81,8 +92,9 @@ internal fun registryFiles(
     entries: List<ViddikEntry>,
     chunkSize: Int = REGISTRY_CHUNK_SIZE,
 ): List<FileSpec> {
+    val chunkedEntries = entries.chunked(chunkSize)
     val chunks =
-        entries.chunked(chunkSize).mapIndexed { index, chunk ->
+        chunkedEntries.mapIndexed { index, chunk ->
             val body = CodeBlock.builder().add("return·buildList·{\n").indent()
             chunk.forEach { body.add(addStatement(it)) }
             body.unindent().add("}\n")
@@ -132,7 +144,15 @@ internal fun registryFiles(
                         .addMember("%S", "USELESS_CALL_ON_NOT_NULL")
                         .addMember("%S", "REDUNDANT_CALL_OF_CONVERSION_METHOD")
                         .build(),
-                ).addFunction(chunk)
+                ).apply {
+                    // Only the function's: KotlinPoet imports a provider and a wrapper by itself, being
+                    // given those as class names.
+                    chunkedEntries[index]
+                        .filter { it.inDefaultPackage }
+                        .map { it.qualifiedFunctionName.substringBefore('.') }
+                        .distinct()
+                        .forEach { addImport("", it) }
+                }.addFunction(chunk)
                 .build()
         }
 }

@@ -167,7 +167,13 @@ public class ViddikSymbolProcessor(
             if (fixtures.isEmpty()) continue
 
             fixtures.forEach { fixture ->
-                entries += fixture.toEntries(qualifiedName, providerQualifiedName, wrappers.firstOrNull())
+                entries +=
+                    fixture.toEntries(
+                        qualifiedFunctionName = qualifiedName,
+                        inDefaultPackage = symbol.packageName.asString().isEmpty(),
+                        providerQualifiedName = providerQualifiedName,
+                        wrapperQualifiedName = wrappers.firstOrNull(),
+                    )
             }
             symbol.containingFile?.let { sourceFiles += it }
         }
@@ -374,6 +380,7 @@ private val SKIPPED_ANNOTATIONS =
 
 private fun FixtureMetadata.toEntries(
     qualifiedFunctionName: String,
+    inDefaultPackage: Boolean,
     providerQualifiedName: String?,
     wrapperQualifiedName: String?,
 ): List<ViddikEntry> {
@@ -385,6 +392,7 @@ private fun FixtureMetadata.toEntries(
                 width = width,
                 height = height,
                 qualifiedFunctionName = qualifiedFunctionName,
+                inDefaultPackage = inDefaultPackage,
                 providerQualifiedName = providerQualifiedName,
                 darkVariant = darkVariant,
                 forceDark = dark,
@@ -403,6 +411,7 @@ private fun FixtureMetadata.toEntries(
             width = width,
             height = height,
             qualifiedFunctionName = qualifiedFunctionName,
+            inDefaultPackage = inDefaultPackage,
             forceDark = dark,
             fontScale = fontScale,
             tolerancePercent = tolerancePercent,
