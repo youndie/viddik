@@ -18,6 +18,8 @@ import java.io.File
  *
  * The fake build "compiles" the source by copying it, and refuses one that says `broken`; the fake
  * renderer "draws" what was compiled. So a picture holding anything but the source is an old one.
+ *
+ * The first request of a process builds twice, so the build that ends it is the second.
  */
 class LoopSessionTest {
     @TempDir
@@ -33,6 +35,10 @@ class LoopSessionTest {
     private var obsolete: LoopSession.Obsolete? = null
     private var renderFails = false
 
+    /** The build script, and what a build in a terminal left the fake remembering of it. */
+    private val script get() = File(root, "build.gradle.kts")
+    private var remembered: String? = null
+
     private val session by lazy { process() }
 
     /** One like the process before it, with what that one left on disk. */
@@ -45,15 +51,18 @@ class LoopSessionTest {
                     if ("broken" in text) {
                         LoopBuild.Failed(compile = true, messages = listOf("e: A.kt:1:1 broken"))
                     } else {
-                        compiled.apply { parentFile.mkdirs() }.writeText(text)
+                        val configuration = remembered ?: script.takeIf { it.isFile }?.readText().orEmpty()
+                        compiled.apply { parentFile.mkdirs() }.writeText(text + configuration)
                         LoopBuild.Built
                     }
+                remembered = null
                 afterBuild(builds)
                 outcome
             },
             renderer = Copying(),
             sources = { SourceSnapshot.of(root, listOf(root)) },
             memory = SourceMemory(File(root, "build/seen")),
+            isOwnSource = { it.startsWith("src/") },
             obsolete = { obsolete },
         )
 
@@ -93,12 +102,58 @@ class LoopSessionTest {
 
     @Test
     fun `an edit made during the build is built again and drawn`() {
-        afterBuild = { if (it == 1) edit("two") }
+        afterBuild = { if (it == 2) edit("two") }
 
         assertEquals(Status.RENDERED, show().status)
 
         assertEquals("two", png.readText())
-        assertEquals(2, builds)
+        assertEquals(3, builds)
+    }
+
+    @Test
+    fun `an edit of the build script is drawn although Gradle remembers the old one`() {
+        script.writeText(" in English")
+        show()
+        remembered = " in English"
+        script.writeText(" in German")
+
+        show()
+
+        assertEquals("one in German", png.readText())
+    }
+
+    @Test
+    fun `a build script that a build in between saw otherwise is drawn as it is`() {
+        script.writeText(" in English")
+        show()
+        remembered = " in German"
+        script.writeText(" in English")
+        script.setLastModified(script.lastModified() + 5_000)
+
+        show()
+
+        assertEquals("one in English", png.readText())
+    }
+
+    @Test
+    fun `an edit of the first question is drawn although Gradle remembers the script from before it`() {
+        script.writeText(" in German")
+        remembered = " in English"
+
+        show()
+
+        assertEquals("one in German", png.readText())
+    }
+
+    @Test
+    fun `an edit of the module's own sources is built once`() {
+        show()
+        val before = builds
+        edit("two")
+
+        show()
+
+        assertEquals(before + 1, builds)
     }
 
     @Test
@@ -130,7 +185,7 @@ class LoopSessionTest {
     @Test
     fun `an error that was mended during the build is not reported`() {
         edit("broken")
-        afterBuild = { if (it == 1) edit("two") }
+        afterBuild = { if (it == 2) edit("two") }
 
         assertEquals(Status.RENDERED, show().status)
         assertEquals("two", png.readText())
@@ -221,9 +276,9 @@ class LoopSessionTest {
 
     @Test
     fun `a list that the sources outran is made again`() {
-        afterBuild = { if (it == 1) edit("two") }
+        afterBuild = { if (it == 2) edit("two") }
         assertNull(session.list().second)
-        assertEquals(2, builds)
+        assertEquals(3, builds)
     }
 
     @Test

@@ -26,7 +26,6 @@ public object ViddikLoopServer {
     private const val IDLE_SECONDS_KEY = "idle-seconds"
     private const val WATCH_MILLIS = 1_000L
     private const val WARM_UP_RENDERS = 5
-    private const val WARM_UP_BUILDS = 2
     private const val STARTING_BUILD_SECONDS = 60L
     private const val DAEMON_SETTLES_MILLIS = 300L
     private const val POLL_MILLIS = 50L
@@ -87,6 +86,7 @@ public object ViddikLoopServer {
                 renderer = renderer,
                 sources = manifest::sources,
                 memory = SourceMemory(files.memory),
+                isOwnSource = manifest::isOwnSource,
                 obsolete = ::obsolete,
             )
         private val socket = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
@@ -139,7 +139,8 @@ public object ViddikLoopServer {
             while (files.starting.exists() && System.nanoTime() < patience) Thread.sleep(POLL_MILLIS)
             Thread.sleep(DAEMON_SETTLES_MILLIS)
             try {
-                repeat(WARM_UP_BUILDS) { session.warmUp() }
+                // Two builds, being the first of this process: see LoopSession.buildOf.
+                session.warmUp()
             } catch (failure: Exception) {
                 log.failure("warm-up", failure)
             }
