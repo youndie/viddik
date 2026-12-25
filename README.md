@@ -61,7 +61,7 @@ dependencyResolutionManagement {
 // build.gradle.kts of the module that holds the fixtures
 plugins {
     id("com.google.devtools.ksp") version "2.3.15" // with Kotlin 2.5.0
-    id("io.github.youndie.viddik") version "0.10.1"
+    id("io.github.youndie.viddik") version "0.10.3"
 }
 ```
 
