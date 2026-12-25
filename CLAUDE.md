@@ -85,7 +85,7 @@ signal working, not a flake.
 While iterating on viddik itself, downstream consumers resolve `io.github.youndie.viddik:viddik-*` via
 `mavenLocal()` — after any change here, `publishToMavenLocal` before rebuilding them (the other two
 sources, Central and `wip`, are under "Consumers"). Versions are bumped by hand in `gradle.properties`
-(plain `version`, currently `0.10.3` — the head names the next release, see "Publishing");
+(plain `version`, currently `0.10.4` — the head names the next release, see "Publishing");
 Gradle/consumers cache by exact version+build hash so a republish under the same version is picked up
 by build cache invalidation, not by version diffing — if a consumer's build looks stale after a
 republish, `--no-build-cache` or bump the version.
@@ -1576,15 +1576,15 @@ at `https://reposilite.kotlin.website/snapshots`. `REPOSILITE_USER` / `REPOSILIT
 Gradle properties; CI passes them as `ORG_GRADLE_PROJECT_*` environment variables, which Gradle maps
 to properties on its own.
 
-**The version is the plain `version` key** in `gradle.properties` (`0.10.3`) — `viddik.version` was one
+**The version is the plain `version` key** in `gradle.properties` (`0.10.4`) — `viddik.version` was one
 more name for the same thing — and `-PVERSION` wins over it when given. That is the whole difference
 between the three channels:
 
 | | version | how |
 |---|---|---|
-| `wip` snapshots | `0.10.3.<run number>` | push to `main`, `publish-viddik-snapshot.yaml` (`determine-version`) |
-| Maven Central | `0.10.1`, the last release | dispatch `central.yaml` in `youndie/sborka`, version given there |
-| `~/.m2` | `0.10.3` | `./gradlew publishToMavenLocal`, no credentials |
+| `wip` snapshots | `0.10.4.<run number>` | push to `main`, `publish-viddik-snapshot.yaml` (`determine-version`) |
+| Maven Central | `0.10.3`, the last release | dispatch `central.yaml` in `youndie/sborka`, version given there |
+| `~/.m2` | `0.10.4` | `./gradlew publishToMavenLocal`, no credentials |
 
 **The head names the next release, not the last one.** In Maven's ordering (and Renovate's) `X.Y.Z.N`
 sorts *above* `X.Y.Z`, so a head left on a released number publishes builds that rank above the
@@ -1606,7 +1606,7 @@ plainly: the run appears in sborka's Actions tab rather than in this repository'
 
 ```bash
 gh workflow run central.yaml --repo youndie/sborka \
-  -f repository=youndie/viddik -f ref=main -f version=0.10.3 \
+  -f repository=youndie/viddik -f ref=main -f version=0.10.4 \
   -f runner=ubuntu-latest -f konan-cache=true -f gate=true
 ```
 
@@ -1647,7 +1647,7 @@ one a given consumer is wired for is in its own `settings.gradle.kts`:
   0.10.1's marker and jar both downloaded from `plugins.gradle.org`; the docs asked for `mavenCentral()`
   there until then.
 - **`wip`** (`https://reposilite.kotlin.website/snapshots`, read is anonymous) — every push to `main`
-  as `<head>.<run number>` (`0.10.3.<run number>` now). This is where a version lives while it is
+  as `<head>.<run number>` (`0.10.4.<run number>` now). This is where a version lives while it is
   being tried out in a consumer before it is worth a release. Such a build sorts above the release of
   the same head, so a consumer on one is not offered that release as an upgrade: moving it to Central
   is a hand edit.
