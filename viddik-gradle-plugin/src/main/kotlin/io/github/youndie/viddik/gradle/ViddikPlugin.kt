@@ -24,6 +24,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+import java.io.File
 import java.util.concurrent.Callable
 
 /**
@@ -249,19 +250,22 @@ public class ViddikPlugin : Plugin<Project> {
                 .getByName(layout.testSourceSetName)
         testSourceSet.kotlin.srcDir(layout.generatedSourceDir)
 
-        // The `showroomTargets` test class. Registered whether or not the feature is on — the task
-        // itself writes nothing when it is off — because the source directory has to be declared
-        // before the compilation is configured, and `showroomTargets` is not final until then.
+        // The test class of `showroomTargets` and of `previewGoldens`. Registered whether or not either is
+        // on — the task itself writes nothing when both are off — because the source directory has to be
+        // declared before the compilation is configured, and neither is final until then.
         // `srcDir` takes the provider rather than the path so Gradle knows which task fills it.
         val generateTests =
             tasks.register(
                 "$GENERATE_TESTS_TASK_PREFIX${layout.testSourceSetName.replaceFirstChar { it.uppercaseChar() }}",
                 ViddikGenerateTestsTask::class.java,
             ) { task ->
-                task.description = "Writes the JUnit 5 class that runs the goldens off a commonMain registry."
+                task.description = "Writes the JUnit 5 class of the goldens when the processor cannot."
                 // `this.layout` and not `layout`: the parameter of this function is the viddik one.
                 task.outputDir.set(this.layout.buildDirectory.dir("$SHOWROOM_TESTS_DIR/${layout.testSourceSetName}"))
                 task.showroomTargets.set(extension.showroomTargets)
+                task.previewGoldens.set(
+                    extension.previewGoldens.zip(extension.generateTests) { previews, tests -> previews && tests },
+                )
                 task.shards.set(extension.shards)
             }
         testSourceSet.kotlin.srcDir(generateTests.flatMap { it.outputDir })
@@ -269,14 +273,16 @@ public class ViddikPlugin : Plugin<Project> {
         plugins.withId(KSP_PLUGIN_ID) {
             if (generateTestsOptionApplied) return@withId
             generateTestsOptionApplied = true
-            // With `showroomTargets` on there is exactly one producer of the test class and it is
+            // With `showroomTargets` or `previewGoldens` on there is exactly one producer of the test class and it is
             // not the processor: KSP would be running over an empty test source set and skip. Telling
             // it `generateTests=false` is what keeps the two from both writing
             // `GeneratedViddikTests.kt` should the consumer also leave a fixture in that source set.
             val option =
-                extension.generateTests.zip(extension.showroomTargets) { tests, showroom ->
-                    "$GENERATE_TESTS_OPTION=${tests && !showroom}"
-                }
+                extension.generateTests
+                    .zip(extension.showroomTargets) { tests, showroom -> tests && !showroom }
+                    .zip(extension.previewGoldens) { tests, previews ->
+                        "$GENERATE_TESTS_OPTION=${tests && !previews}"
+                    }
             val shardsOption = extension.shards.map { "$SHARDS_OPTION=$it" }
             // A `CommandLineArgumentProvider` rather than `arg(key, value)`: the value is read at
             // execution time, by which point `viddik { }` has been evaluated. It is project-wide,
@@ -640,6 +646,18 @@ public class ViddikPlugin : Plugin<Project> {
             extension.pronouncedPixelBudget.orNull?.let { task.systemProperty(PRONOUNCED_PIXEL_BUDGET_PROPERTY, it) }
             extension.sceneReuse.orNull?.let { task.systemProperty(SCENE_REUSE_PROPERTY, it) }
             extension.glyphCheck.orNull?.let { task.systemProperty(GLYPH_CHECK_PROPERTY, it) }
+            if (extension.previewGoldens.get()) {
+                // Relative, like the snapshots directory: a test runs in its project's directory, and an
+                // absolute path would be another input on every machine. A build directory on another drive
+                // has no relative one.
+                val classes =
+                    module.mainClassesDirs.files.map { it.relativeToOrSelf(projectDir).invariantSeparatorsPath }
+                task.systemProperty(PREVIEW_CLASSES_PROPERTY, classes.joinToString(File.pathSeparator))
+                extension.previewGoldensExclude
+                    .get()
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { task.systemProperty(PREVIEW_EXCLUDE_PROPERTY, it.joinToString("|")) }
+            }
             extension.glyphCheckFont.orNull?.let { task.systemProperty(GLYPH_CHECK_FONT_PROPERTY, it) }
             // The host's locale is another input that leaks into a golden, through Compose Resources;
             // see ViddikLocale.kt. Null is the way back to whatever the host has. Declared as an input
@@ -685,6 +703,7 @@ public class ViddikPlugin : Plugin<Project> {
         verifyOnCheck.convention(false)
         excludeFromTestTask.convention(true)
         showroomTargets.convention(false)
+        previewGoldens.convention(false)
         addDependencies.convention(true)
         designStrict.convention(false)
         viddikVersion.convention(ViddikPluginVersions.viddik)
@@ -730,6 +749,8 @@ public class ViddikPlugin : Plugin<Project> {
         const val FLOOR_CHANNEL_DELTA_PROPERTY = "viddik.floorChannelDelta"
         const val PRONOUNCED_PIXEL_BUDGET_PROPERTY = "viddik.pronouncedPixelBudget"
         const val SCENE_REUSE_PROPERTY = "viddik.sceneReuse"
+        const val PREVIEW_CLASSES_PROPERTY = "viddik.previewClasses"
+        const val PREVIEW_EXCLUDE_PROPERTY = "viddik.previewExclude"
         const val GLYPH_CHECK_PROPERTY = "viddik.glyphCheck"
         const val GLYPH_CHECK_FONT_PROPERTY = "viddik.glyphCheckFont"
         const val DESIGN_PARITY_PROPERTY = "viddik.designParity"

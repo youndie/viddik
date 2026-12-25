@@ -2,8 +2,10 @@ package io.github.youndie.viddik.core.preview
 
 import io.github.youndie.viddik.annotations.AUTO_HEIGHT
 import io.github.youndie.viddik.annotations.ViddikComponent
+import io.github.youndie.viddik.core.ViddikEngine
 import io.github.youndie.viddik.core.captureComposable
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -21,7 +23,7 @@ private const val MAGENTA = 0xFFFF00FF.toInt()
 
 /** Against `PlainPreviews.kt`, compiled into this module's own test classes. */
 class PreviewScannerTest {
-    private val previews =
+    private val scanner =
         PreviewScanner(
             listOf(
                 File(
@@ -30,7 +32,10 @@ class PreviewScannerTest {
                 ),
             ),
             PreviewScannerTest::class.java.classLoader,
-        ).scan().filter { it.group.endsWith("PlainPreviews") || it.group == "InAClass" }
+        )
+    private val everything = scanner.scan()
+    private val previews =
+        everything.filter { it.group.endsWith("PlainPreviews") || it.group == "InAClass" }
 
     private fun preview(
         name: String,
@@ -115,6 +120,32 @@ class PreviewScannerTest {
     @Test
     fun `a member of a class is drawn on an instance of it`() =
         assertEquals(MAGENTA, colorOf("MemberPreview", "InAClass"))
+
+    @Test
+    fun `a name has nothing in it that another process would name differently`() {
+        val name = previews.single { it.name.startsWith("StatePreview") }.name
+        assertFalse(Regex("@[0-9a-f]+|0x").containsMatchIn(name), name)
+        assertTrue("title=one" in name && name.endsWith("#0"), name)
+    }
+
+    @Test
+    fun `no two have one golden`() {
+        val goldens = everything.map { ViddikEngine.fileNameFor(it).lowercase() }
+        assertEquals(goldens.distinct(), goldens)
+        assertEquals(2, previews.count { it.name.startsWith("CyrillicPreview") })
+    }
+
+    @Test
+    fun `none has the golden of a fixture`() {
+        val fixture = preview("PrivatePreview").copy(content = {})
+        val beside = scanner.scan(listOf(fixture))
+        assertEquals(everything.size, beside.size)
+        assertTrue(beside.none { ViddikEngine.fileNameFor(it) == ViddikEngine.fileNameFor(fixture) })
+    }
+
+    @Test
+    fun `a function that is a fixture already is not a preview as well`() =
+        assertTrue(everything.none { "PreviewDrivenButton" in it.name || "MultiPreviewButton" in it.name })
 
     @Test
     fun `two of one name are told apart by their packages`() {

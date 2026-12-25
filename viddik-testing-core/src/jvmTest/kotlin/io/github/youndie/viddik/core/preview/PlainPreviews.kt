@@ -84,6 +84,30 @@ private fun NamedPreview(
     @PreviewParameter(Names::class) name: String,
 ) = Swatch(if (name == "red") Color.Red else Color.Blue)
 
+/** As view states come out of a provider: no `toString()` of its own, and a callback inside. */
+private class Plain
+
+private data class State(
+    val title: String,
+    val plain: Plain = Plain(),
+    val onClick: () -> Unit = {},
+)
+
+private class States : PreviewParameterProvider<State> {
+    override val values = sequenceOf(State("one"))
+}
+
+@Preview
+@Composable
+private fun StatePreview(
+    @PreviewParameter(States::class) state: State,
+) = Swatch(if (state.title == "one") Color.Red else Color.Blue)
+
+@Preview(name = "День")
+@Preview(name = "Ночь")
+@Composable
+private fun CyrillicPreview() = Swatch(Color.Red)
+
 private class Broken : PreviewParameterProvider<String> {
     override val values: Sequence<String> get() = error("no values today")
 }

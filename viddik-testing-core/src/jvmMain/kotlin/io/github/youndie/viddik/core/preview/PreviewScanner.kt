@@ -3,6 +3,7 @@ package io.github.youndie.viddik.core.preview
 import io.github.youndie.viddik.annotations.AUTO_HEIGHT
 import io.github.youndie.viddik.annotations.ViddikComponent
 import io.github.youndie.viddik.annotations.ViddikPreviewLabel
+import io.github.youndie.viddik.core.ViddikEngine
 import org.objectweb.asm.Type
 import java.io.File
 
@@ -25,8 +26,10 @@ internal class PreviewScanner(
     /** What an annotation class carries, itself included; the same few are met on every preview. */
     private val expanded = HashMap<String, Found>()
 
-    fun scan(): List<ViddikComponent> =
+    /** Every preview but those that are one of the module's [fixtures], none of them with a fixture's golden. */
+    fun scan(fixtures: List<ViddikComponent> = emptyList()): List<ViddikComponent> =
         unambiguous(
+            fixtures,
             classes
                 .flatMap { root -> root.walkTopDown().filter { it.extension == "class" }.sortedBy { it.path } }
                 .flatMap { file ->
@@ -52,6 +55,8 @@ internal class PreviewScanner(
         owner: String,
         method: ReadMethod,
     ): List<Entry> {
+        // It is in the registry already, under the name and the size its author gave it.
+        if (method.annotations.any { classNameOf(it) == FIXTURE }) return emptyList()
         val found = method.annotations.fold(Found()) { all, next -> all + expand(next, depth = 0) }
         if (found.previews.isEmpty()) return emptyList()
 
@@ -141,7 +146,8 @@ internal class PreviewScanner(
             valuesOf(instanceOf(loader, (provider.arguments["provider"] as Type).className))
                 .take(limit)
                 .mapIndexed { index, value ->
-                    val label = ((value as? ViddikPreviewLabel)?.previewLabel ?: value.toString()).take(MAX_LABEL)
+                    val label =
+                        ((value as? ViddikPreviewLabel)?.previewLabel ?: lasting(value.toString())).take(MAX_LABEL)
                     Argument(" - $label #$index") { listOf(value) }
                 }.toList()
         } catch (failure: Exception) {
@@ -149,28 +155,49 @@ internal class PreviewScanner(
         }
     }
 
-    /** Two files called `Screen.kt` are nothing unusual, and neither is a `Preview` function in each. */
-    private fun unambiguous(entries: List<Entry>): List<ViddikComponent> {
-        val shared = entries.groupBy { nameOf(it.component) }.filterValues { it.size > 1 }.keys
-        val seen = HashMap<Pair<String, String>, Int>()
+    /**
+     * [text] without what is another in every process. The name is the golden's file name: with a hash in
+     * it, no run would find the golden the one before it recorded.
+     */
+    private fun lasting(text: String) = text.replace(IDENTITY, "")
+
+    /**
+     * Two files called `Screen.kt` are nothing unusual, and neither is a `Preview` function in each. Told
+     * apart by the golden's file name rather than by the name: `Day` and `Night` in Cyrillic are two names
+     * and one file, since everything but Latin letters is an underscore there, and so are `Card` and
+     * `card` on a disk that ignores case.
+     */
+    private fun unambiguous(
+        fixtures: List<ViddikComponent>,
+        entries: List<Entry>,
+    ): List<ViddikComponent> {
+        val counts = entries.groupingBy { goldenOf(it.component) }.eachCount()
+        val used = fixtures.mapTo(HashSet(), ::goldenOf)
+        val shared = used + counts.filterValues { it > 1 }.keys
+        used += counts.keys
         return entries.map { entry ->
             val component = entry.component
-            if (nameOf(component) !in shared) return@map component
+            if (goldenOf(component) !in shared) return@map component
             val qualified = component.copy(group = "${entry.packageName}.${component.group}".trimStart('.'))
-            val before = seen.merge(nameOf(qualified), 1, Int::plus)!! - 1
-            if (before == 0) qualified else qualified.copy(name = "${qualified.name} ($before)")
+            generateSequence(0, Int::inc)
+                .map { if (it == 0) qualified else qualified.copy(name = "${qualified.name} ($it)") }
+                .first { used.add(goldenOf(it)) }
         }
     }
 
-    private fun nameOf(component: ViddikComponent) = component.group to component.name
+    private fun goldenOf(component: ViddikComponent) = ViddikEngine.fileNameFor(component).lowercase()
 
     private fun classNameOf(annotation: ReadAnnotation) = PreviewAnnotations.classNameOf(annotation.descriptor)
 
     private companion object {
+        const val FIXTURE = "io.github.youndie.viddik.annotations.ViddikScreenshot"
         const val CONTAINER = "\$Container"
         const val PREVIEW_WRAPPER = "androidx.compose.ui.tooling.preview.PreviewWrapper"
         const val MAX_MULTIPREVIEW_DEPTH = 8
         const val MAX_LABEL = 60
+
+        /** `Foo@1b2c3d4e`, and the class name of a lambda, which has an address in it as well. */
+        val IDENTITY = Regex("""([$][$]Lambda[^@\s]*)?@[0-9a-f]{5,8}\b""")
 
         /** The second one is what Compose Multiplatform had before the first became common, in 1.10. */
         val PREVIEWS =

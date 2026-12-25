@@ -55,7 +55,7 @@ package io.github.youndie.viddik.annotations
  *   run whatever was captured before it. `@Preview` has no counterpart.
  */
 @Target(AnnotationTarget.FUNCTION)
-@Retention(AnnotationRetention.SOURCE)
+@Retention(AnnotationRetention.BINARY)
 public annotation class ViddikScreenshot(
     val name: String = "",
     val group: String = "",

@@ -9,8 +9,6 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.youndie.viddik.ViddikShowroom
 import io.github.youndie.viddik.annotations.ViddikComponent
 
-private const val REGISTRY_CLASS = "io.github.youndie.viddik.generated.GeneratedViddikRegistry"
-
 /**
  * Opens [ViddikShowroom] over whatever registry the KSP processor generated in the module this runs
  * against — the browser half of viddik, without every consumer hand-writing the same `fun main()`.
@@ -37,19 +35,9 @@ public object ViddikShowroomLauncher {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun loadComponents(): List<ViddikComponent> {
-        val registry =
-            try {
-                Class.forName(REGISTRY_CLASS)
-            } catch (e: ClassNotFoundException) {
-                throw IllegalStateException(
-                    "$REGISTRY_CLASS is not on the classpath: this module has no @ViddikScreenshot " +
-                        "fixtures yet, or KSP hasn't run over its test source set.",
-                    e,
-                )
-            }
-        val instance = registry.getField("INSTANCE").get(null)
-        return registry.getMethod("getComponents").invoke(instance) as List<ViddikComponent>
-    }
+    private fun loadComponents(): List<ViddikComponent> =
+        checkNotNull(GeneratedRegistry.components(ViddikShowroomLauncher::class.java.classLoader)) {
+            "${GeneratedRegistry.CLASS_NAME} is not on the classpath: this module has no @ViddikScreenshot " +
+                "fixtures yet, or KSP hasn't run over its test source set."
+        }
 }

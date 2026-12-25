@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import io.github.youndie.viddik.LocalViddikDarkTheme
 import io.github.youndie.viddik.annotations.AUTO_HEIGHT
+import io.github.youndie.viddik.annotations.ViddikComponent
+import io.github.youndie.viddik.core.TallerThanAutoHeight
 import org.objectweb.asm.Type
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -51,6 +53,20 @@ internal fun PreviewContent(
         }
     }
 }
+
+/**
+ * [draw] of a preview, which is as high as its content. A dialog in one is not held by that: it is a window
+ * of its own, and gets a screen to be in. A fixture is told instead to name its height.
+ */
+internal fun <T> drawingPreview(
+    preview: ViddikComponent,
+    draw: (ViddikComponent) -> T,
+): T =
+    try {
+        draw(preview)
+    } catch (_: TallerThanAutoHeight) {
+        draw(preview.copy(height = Preview.SCREEN_HEIGHT))
+    }
 
 /** A composable function known by its place in a class file, private ones included. */
 internal class PreviewFunction(

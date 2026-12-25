@@ -102,6 +102,8 @@ viddik {
 | `designChannelTolerance` | 16 | per-channel allowance against the design |
 | `designStrict` | `false` | fail on a design mismatch; `-Pviddik.designStrict` for one run |
 | `showroomTargets` | `false` | generate the registry from `commonMain` for Android and iOS ([showroom.md](showroom.md#on-android-and-ios)) |
+| `previewGoldens` | `false` | goldens for the module's plain `@Preview`s too; from 0.10.3 ([fixtures.md](fixtures.md#goldens-for-plain-previews)) |
+| `previewGoldensExclude` | none | previews to leave out of them, as patterns like `--component`'s |
 | `generateTests` | `true` | `false` generates the registry only, no JUnit 5 tests |
 | `addDependencies` | `true` | `false` to declare the viddik artifacts yourself |
 | `viddikVersion` | the plugin's version | version of the artifacts the plugin adds |

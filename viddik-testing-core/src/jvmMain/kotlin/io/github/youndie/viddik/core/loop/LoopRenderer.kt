@@ -4,12 +4,12 @@ import io.github.youndie.viddik.annotations.ViddikComponent
 import io.github.youndie.viddik.core.DesignParityResult
 import io.github.youndie.viddik.core.DesignParityStatus
 import io.github.youndie.viddik.core.DiffCrop
+import io.github.youndie.viddik.core.GeneratedRegistry
 import io.github.youndie.viddik.core.ImageDiffer
-import io.github.youndie.viddik.core.TallerThanAutoHeight
 import io.github.youndie.viddik.core.ViddikEngine
 import io.github.youndie.viddik.core.captureComposable
-import io.github.youndie.viddik.core.preview.Preview
 import io.github.youndie.viddik.core.preview.PreviewScanner
+import io.github.youndie.viddik.core.preview.drawingPreview
 import io.github.youndie.viddik.core.writePng
 import java.awt.image.BufferedImage
 import java.io.File
@@ -20,8 +20,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import javax.imageio.ImageIO
 import kotlin.concurrent.thread
-
-private const val REGISTRY_CLASS = "io.github.youndie.viddik.generated.GeneratedViddikRegistry"
 
 /** What a [LoopSession] draws with. */
 internal interface LoopDrawing {
@@ -68,15 +66,20 @@ internal class LoopRenderer(
     var stuck: Boolean = false
         private set
 
-    override fun names(): List<String> = generation().use { (components(it) + previews(it)).map(::nameOf) }
+    override fun names(): List<String> =
+        generation().use { generation ->
+            val fixtures = components(generation)
+            (fixtures + previews(generation, fixtures)).map(::nameOf)
+        }
 
     override fun draw(query: String): LoopDrawing.Drawn =
         generation().use { generation ->
             val fixtures = components(generation)
-            val component = pick(fixtures, query) { previews(generation) }
+            val component = pick(fixtures, query) { previews(generation, fixtures) }
+            val isFixture = fixtures.any { it === component }
             val image =
                 try {
-                    if (fixtures.any { it === component }) captureInTime(component) else capturePreview(component)
+                    if (isFixture) captureInTime(component) else drawingPreview(component, ::captureInTime)
                 } catch (never: TimeoutException) {
                     stuck = true
                     throw LoopDrawing.NoPicture(
@@ -105,17 +108,6 @@ internal class LoopRenderer(
         }
     }
 
-    /**
-     * A preview is as high as its content. A dialog in one is not held by that: it is a window of its own,
-     * and gets a screen to be in. A fixture is told instead, by the recording as well, to name its height.
-     */
-    private fun capturePreview(preview: ViddikComponent): BufferedImage =
-        try {
-            captureInTime(preview)
-        } catch (_: TallerThanAutoHeight) {
-            captureInTime(preview.copy(height = Preview.SCREEN_HEIGHT))
-        }
-
     /** On a thread of its own, because content that never settles never returns either. */
     private fun captureInTime(component: ViddikComponent): BufferedImage {
         val result = CompletableFuture<BufferedImage>()
@@ -135,17 +127,9 @@ internal class LoopRenderer(
 
     private fun generation() = Generation(hot, LoopRenderer::class.java.classLoader)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun components(generation: Generation): List<ViddikComponent> {
-        val registry =
-            try {
-                Class.forName(REGISTRY_CLASS, true, generation)
-            } catch (missing: ClassNotFoundException) {
-                // KSP generated none, because the module has no @ViddikScreenshot fixture.
-                return emptyList()
-            }
-        return try {
-            registry.getMethod("getComponents").invoke(registry.getField("INSTANCE").get(null)) as List<ViddikComponent>
+    private fun components(generation: Generation): List<ViddikComponent> =
+        try {
+            GeneratedRegistry.components(generation).orEmpty()
         } catch (failure: InvocationTargetException) {
             // A @PreviewParameter provider runs here, and it is the module's code.
             throw LoopDrawing.NoPicture(
@@ -154,9 +138,11 @@ internal class LoopRenderer(
                 describe(failure.targetException, generation),
             )
         }
-    }
 
-    private fun previews(generation: Generation) = PreviewScanner(previewClasses, generation).scan()
+    private fun previews(
+        generation: Generation,
+        fixtures: List<ViddikComponent>,
+    ) = PreviewScanner(previewClasses, generation).scan(fixtures)
 
     /**
      * The exact name wins; otherwise what `--component` accepts, as long as it means one fixture.

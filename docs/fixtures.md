@@ -58,9 +58,9 @@ Android's own screenshot tooling, and viddik. In Compose Multiplatform 1.12 it i
 `androidx.compose.ui.tooling.preview.Preview` on Android and in `commonMain`, so a fixture declares
 its name and size once and every tool agrees on them.
 
-`@ViddikScreenshot` stays the opt-in and isn't going away: scanning every `@Preview` in a codebase
-would silently turn previews written purely for the IDE into goldens, including the many that can't
-render headless at all. To look at one without a golden, [the loop](loop.md#plain-previews) draws it as it is.
+`@ViddikScreenshot` stays the opt-in: a `@Preview` alone is not a golden, since many are written purely for
+the IDE. To look at one, [the loop](loop.md#plain-previews) draws it as it is. To have goldens of all of them,
+[turn that on for the module](#goldens-for-plain-previews).
 
 | `@Preview` field | becomes |
 |---|---|
@@ -112,6 +112,40 @@ sets the capture size. Everything else a spec can say (`dpi`, `orientation`, `is
 a device shape a plain canvas has no equivalent for; those are **warned about and dropped**, not
 errors, because a fixture carrying `device` for the IDE's sake is still a perfectly good fixture. Named
 devices (`id:pixel_5`) are warned about and ignored.
+
+## Goldens for plain `@Preview`s
+
+From 0.10.3 a module can have a golden for every `@Preview` in it, with nothing to annotate:
+
+```kotlin
+viddik {
+    previewGoldens = true
+}
+```
+
+`viddikRecord` then records them beside the `@ViddikScreenshot` fixtures, `viddikVerify` checks them, and
+`--component` finds them. A module without a single fixture works too. It is off by default; until the
+first record after turning it on, `viddikVerify` fails for each preview that has no golden.
+
+Which previews are found, what they are called and what they are drawn in is what
+[the loop](loop.md#plain-previews) does, and `viddik list` shows the names. A function that has
+`@ViddikScreenshot` as well is a fixture and is recorded once, as that.
+
+Some previews cannot hold a golden: one that shows the current time or random data, or an animation that
+never settles. Leave them out by a part of the name, with `*` and `?` as wildcards, as for `--component`:
+
+```kotlin
+viddik {
+    previewGoldens = true
+    previewGoldensExclude = listOf("ClockPreview", "Loading*Dark")
+}
+```
+
+Or make such a preview a fixture, which has `captureAtMillis` and a tolerance of its own.
+
+A preview drawn in the default font has the host's font in its golden, which another operating system
+will not reproduce. Give the previews a bundled one through a wrapper, below, or record and verify on one
+system ([portability.md](portability.md)).
 
 ## What every fixture stands in: `@PreviewWrapper`
 
