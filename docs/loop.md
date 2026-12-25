@@ -76,7 +76,8 @@ They have no golden unless the module asks for it with `previewGoldens = true`
 ([fixtures.md](fixtures.md#goldens-for-plain-previews)).
 
 The old `androidx.compose.desktop.ui.tooling.preview.Preview` is not found: the compiler does not write it
-into the class file. Import `androidx.compose.ui.tooling.preview.Preview` instead.
+into the class file. Import `androidx.compose.ui.tooling.preview.Preview` instead. It comes with
+`org.jetbrains.compose.ui:ui-tooling-preview`.
 
 ## Why it does not show an old picture
 
