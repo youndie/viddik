@@ -19,6 +19,8 @@ internal class LoopSession(
     private val renderer: LoopDrawing,
     private val sources: () -> SourceSnapshot,
     private val memory: SourceMemory,
+    /** Whether a file is only read by the tasks of a build, and never by the build that sets them up. */
+    private val isOwnSource: (String) -> Boolean,
     /** Why this process cannot serve what the build now describes, or `null` when it can. */
     private val obsolete: () -> Obsolete? = { null },
 ) {
@@ -32,6 +34,9 @@ internal class LoopSession(
     class Restart(
         val reason: String,
     ) : Exception(reason)
+
+    /** The sources the last build was asked for. */
+    private var built: SourceSnapshot? = null
 
     /** The sources the last picture was made from. */
     private var pictured: SourceSnapshot? = null
@@ -141,7 +146,7 @@ internal class LoopSession(
             memory.remember(before)
 
             val buildStarted = System.nanoTime()
-            val outcome = build.run()
+            val outcome = buildOf(before)
             gradleNanos += System.nanoTime() - buildStarted
 
             val result =
@@ -166,6 +171,22 @@ internal class LoopSession(
             listOf("The sources changed during each of $ATTEMPTS builds. Ask again once they are written.") +
                 moved.take(NAMES_SHOWN).map { "  $it" },
         )
+    }
+
+    /**
+     * Builds twice when the build itself may have changed. Gradle decides whether its configuration cache
+     * still holds before it lets go of what it remembers of the files, and `--no-watch-fs` only means
+     * that second step. What it remembers is from the build before, and if that was somebody's in a
+     * terminal, which watches, an edit the system has not reported yet is not in it: the old configuration
+     * is used, and nothing says so. The first of the two builds has it forget, whatever else it does.
+     *
+     * Sources are not affected, being read by the tasks, after that.
+     */
+    private fun buildOf(sources: SourceSnapshot): LoopBuild.Outcome {
+        val last = built
+        built = sources
+        if (last == null || !sources.touchedSince(last).all(isOwnSource)) build.run()
+        return build.run()
     }
 
     /** The reason to stop for good; [Restart] when a new process is all it takes. */

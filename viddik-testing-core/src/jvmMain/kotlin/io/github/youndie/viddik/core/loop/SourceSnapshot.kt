@@ -40,12 +40,15 @@ internal class SourceSnapshot(
     fun hashOf(path: String): String? = files[path]?.hash
 
     /** Whether nothing was written between the two, not even the same bytes again. */
-    fun untouchedSince(before: SourceSnapshot): Boolean =
-        files.keys == before.files.keys &&
-            files.all { (path, now) ->
-                val then = before.files.getValue(path)
-                now.hash == then.hash && now.size == then.size && now.modified == then.modified
-            }
+    fun untouchedSince(before: SourceSnapshot): Boolean = touchedSince(before).isEmpty()
+
+    /** The files written to since [before], with the same bytes too, those that appeared and those that went. */
+    fun touchedSince(before: SourceSnapshot): List<String> =
+        (files.keys + before.files.keys).filter {
+            val now = files[it]
+            val then = before.files[it]
+            now?.hash != then?.hash || now?.size != then?.size || now?.modified != then?.modified
+        }
 
     /** The files whose content differs from [before], those that appeared and those that went. */
     fun changedSince(before: SourceSnapshot): List<String> =

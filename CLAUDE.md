@@ -806,6 +806,14 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     110 under the same load and 0 in 315 at 16 to 25. 0.10.0 and 0.10.1 have this. It showed as a flaky test: `a
     caller that hangs up during a restart` waited for a restart that an unseen `build.gradle.kts` never asked for.
     It costs nothing measurable: 0.54 s in the test project, and in aktual a build with nothing to do took 0.35 s.
+  - **And it builds twice when anything but the module's own sources was touched** (`LoopSession.buildOf`). Gradle 9.8.2
+    checks its configuration cache *before* `--no-watch-fs` has it drop what it remembers of the files (`--info` prints
+    `Reusing configuration cache.` ahead of `Watching the file system is configured to be disabled`). After somebody's
+    watched build in the same daemon, a `viddikRecord` in a terminal, an edit of `build.gradle.kts` the system had not
+    reported yet went unseen, and the loop answered `rendered` with the picture of the old settings. It showed as one
+    failure of `a setting in the build script starts another process` in many runs. In a project of its own, without
+    viddik: 1 in 222 on a quiet machine, 5 in 77 with file events flooding in, 0 in 77 built twice, 0 in 77 after a
+    build that did not watch. The first build has it forget. Sources are read by tasks, after that, and need one.
   - **A caller that hangs up must not matter.** Its reply throws, and once from the `catch` as well: the count
     of running work is in a `finally` (`LoopActivity`), and `replace` ends the process in one, since the watcher
     has already stopped by then.

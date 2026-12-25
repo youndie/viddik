@@ -61,6 +61,15 @@ internal class LoopManifest(
             excluded = files("source-exclude"),
         )
 
+    /**
+     * Whether the file a [SourceSnapshot] calls [name] is one of the module's own sources, which its tasks
+     * read, and not one the build itself may be made of: a script, a catalogue, a plugin in `buildSrc`.
+     */
+    fun isOwnSource(name: String): Boolean {
+        val file = File(one("root")).resolve(name).normalize()
+        return files("source-dir").any { file.startsWith(it.normalize()) }
+    }
+
     internal companion object {
         fun read(file: File): LoopManifest = LoopManifest(file.readLines())
     }
