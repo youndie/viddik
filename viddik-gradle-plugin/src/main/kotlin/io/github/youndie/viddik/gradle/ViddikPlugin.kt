@@ -41,8 +41,8 @@ import java.util.concurrent.Callable
  * }
  * ```
  *
- * KSP is the consumer's to apply: its version is pinned to their exact Kotlin compiler version, so
- * the plugin can only check that it's there.
+ * KSP is the consumer's to apply: which of its versions fits depends on their Kotlin version, so the
+ * plugin can only check that it's there.
  */
 public class ViddikPlugin : Plugin<Project> {
     /** The KSP argument is project-wide; a module with two JVM targets must not add it twice. */
@@ -220,7 +220,7 @@ public class ViddikPlugin : Plugin<Project> {
         if (plugins.hasPlugin(KSP_PLUGIN_ID)) return
         throw GradleException(
             "viddik generates its component registry with KSP, which $displayName doesn't apply. Add " +
-                "`id(\"com.google.devtools.ksp\")` — at a version matching your Kotlin compiler — and the " +
+                "`id(\"com.google.devtools.ksp\")` — at a version that supports your Kotlin version — and the " +
                 "plugin will put the processor on `${module.layout.kspConfigurationName}` for you.",
         )
     }
@@ -646,6 +646,7 @@ public class ViddikPlugin : Plugin<Project> {
                 task.systemProperties(localeSystemProperties(tag))
                 task.inputs.property("viddikLocale", tag)
             }
+            extension.timeZone.orNull?.let { task.systemProperties(timeZoneSystemProperties(it)) }
             // Offscreen captures need no window system, and a JVM that starts one on macOS takes the
             // user out of a fullscreen app; see ViddikHeadless.kt.
             task.systemProperties(windowlessSystemProperties(extension.headless.get()))

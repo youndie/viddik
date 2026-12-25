@@ -98,6 +98,17 @@ public interface ViddikExtension {
     public val locale: Property<String>
 
     /**
+     * The default time zone of the JVMs that record, verify and measure design parity, as an id
+     * `java.util.TimeZone` knows: `"UTC"`, `"Europe/Berlin"`, `"GMT+03:00"`. A component that formats a
+     * date reads the default zone, so the same instant is another hour, or another day, in a golden
+     * verified on a machine elsewhere. **Unset by default**, which leaves the host's zone: pinning one
+     * would change the goldens of every module that already shows a time. Set as the `user.timezone`
+     * system property, which is an input. An id the JVM does not know fails the build, because the JVM
+     * itself would use GMT without a word.
+     */
+    public val timeZone: Property<String>
+
+    /**
      * Whether the JVMs that record, verify and measure design parity run with `java.awt.headless`.
      * **`true` by default**: a capture renders offscreen and needs no window system, but a JVM that
      * initialises AWT on macOS becomes a foreground application — a Dock icon per fork, and a
