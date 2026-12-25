@@ -2,16 +2,10 @@
 
 ## Setup
 
-`mavenCentral()` belongs in **both** settings blocks, and `google()` beside the second one:
+Dependencies come from `google()` and `mavenCentral()`:
 
 ```kotlin
 // settings.gradle.kts
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
 dependencyResolutionManagement {
     repositories {
         google()
@@ -20,9 +14,12 @@ dependencyResolutionManagement {
 }
 ```
 
-A plugin is resolved by its marker, out of `pluginManagement` — a block that does not look at Maven
-Central unless it is told to. And Compose Multiplatform's desktop artifacts, which viddik brings with
-it, depend on `androidx.compose.runtime:runtime` and `androidx.lifecycle:*`, published to Google's
+The plugin itself is published to Maven Central, and Gradle finds it with nothing declared: the Gradle
+Plugin Portal, where plugins are looked up by default, passes on what Central has. A build whose
+`pluginManagement { repositories { } }` lists repositories of its own needs `gradlePluginPortal()` or
+`mavenCentral()` among them.
+
+Compose Multiplatform's desktop artifacts, which viddik brings with it, depend on `androidx.compose.runtime:runtime` and `androidx.lifecycle:*`, published to Google's
 repository and not to Central: without `google()` the build fails with
 `Could not find androidx.compose.runtime:runtime`, naming the artifact rather than the missing
 repository.
@@ -30,14 +27,16 @@ repository.
 ```kotlin
 // build.gradle.kts of the module that holds the fixtures
 plugins {
-    id("com.google.devtools.ksp") version "<KSP_VERSION>" // must match your Kotlin compiler version
+    id("com.google.devtools.ksp") version "2.3.15" // with Kotlin 2.5.0
     id("io.github.youndie.viddik") version "<VERSION>"
 }
 ```
 
 The plugin adds the dependencies, puts the processor on the right KSP configuration, registers the
-generated-source directory and the tasks. KSP is yours to apply, because its version is tied to your
-exact Kotlin compiler; the plugin checks that it is there. Compose is yours too: the plugin adds no
+generated-source directory and the tasks. KSP is yours to apply, because which of its versions
+fits depends on your Kotlin; the plugin checks that it is there. KSP numbers its releases on its own since
+2.3, so there is no KSP `2.5.0-…` to look for: 2.3.15 is the one viddik is built and tested with on Kotlin
+2.5.0, and [its releases](https://github.com/google/ksp/releases) say what a later one supports. Compose is yours too: the plugin adds no
 `material3` or `compose.desktop` dependency, since it cannot know which of them your fixtures use.
 
 Getting those names right is the part the plugin exists for: a `jvm("desktop")` target needs
@@ -51,7 +50,8 @@ reports `SKIPPED` and the screenshot task passes with no tests in it.
 
 Every change on `main` is published before it is released, to `https://reposilite.kotlin.website/snapshots`
 (read is anonymous). A snapshot's version is the next release's with a build number after it: `0.8.0.61`
-is build 61 on the way to `0.8.0`. Like Central, the repository goes in **both** settings blocks:
+is build 61 on the way to `0.8.0`. The repository goes in **both** settings blocks, and beside it in
+`pluginManagement` goes `gradlePluginPortal()`, which is no longer the default once the block is there:
 
 ```kotlin
 // settings.gradle.kts, in pluginManagement { repositories { } } and dependencyResolutionManagement { repositories { } }
@@ -93,6 +93,7 @@ viddik {
 | `sceneReuse` | `true` | serve every capture from one Compose scene |
 | `kspDeclarationSnapshot` | `true` | let KSP see only declarations, so body edits don't re-run it |
 | `locale` | `"en-US"` | default locale of the screenshot JVMs; `null` keeps the host's ([portability.md](portability.md#locale-pinned-for-you)) |
+| `timeZone` | the host's | default time zone of the screenshot JVMs, such as `"UTC"`; from 0.10.2 ([portability.md](portability.md#time-zone-yours-to-pin)) |
 | `headless` | `true` | start the screenshot JVMs with `java.awt.headless`, so they open no Dock icon or taskbar entry; `false` for a fixture that touches AWT ([running.md](running.md#no-windows-no-dock-icons)) |
 | `glyphCheck` | off | fail a fixture whose text the font cannot draw ([portability.md](portability.md#glyphs-the-font-does-not-have)) |
 | `glyphCheckFont` | bundled Roboto | the font `glyphCheck` reads |

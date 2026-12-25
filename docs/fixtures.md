@@ -6,6 +6,9 @@ lives in the module's test source set — `src/desktopTest/kotlin` for a `jvm("d
 in `commonMain` when the showroom has to reach Android and iOS ([showroom.md](showroom.md)).
 
 ```kotlin
+import io.github.youndie.viddik.annotations.ViddikScreenshot
+import io.github.youndie.viddik.core.viddikTypography
+
 @ViddikScreenshot(name = "AppButton - Primary", group = "Buttons")
 @Composable
 fun AppButtonPrimaryPreview() {
@@ -18,6 +21,11 @@ fun AppButtonPrimaryPreview() {
 `viddikTypography()` is the bundled font; it is what makes the golden the same on every operating
 system ([portability.md](portability.md)). It comes with `viddik-testing-core`, which is JVM-only, so
 fixtures in `commonMain` bundle a font of their own instead.
+
+A fixture is composed on its own, with nothing of your application around it. A component that reads a
+theme or a `CompositionLocal` its window usually provides fails with that library's own message, such as
+`LocalSkinColors not provided`; [a wrapper](#what-every-fixture-stands-in-previewwrapper) is where to
+provide them.
 
 ## Names and groups
 
@@ -105,13 +113,24 @@ a device shape a plain canvas has no equivalent for; those are **warned about an
 errors, because a fixture carrying `device` for the IDE's sake is still a perfectly good fixture. Named
 devices (`id:pixel_5`) are warned about and ignored.
 
-## One theme for every fixture: `@PreviewWrapper`
+## What every fixture stands in: `@PreviewWrapper`
+
+Your application's window gives a component its theme, its `CompositionLocal`s and its background. A
+fixture has no window, so a wrapper gives it the same things, once for all fixtures:
 
 ```kotlin
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewWrapper
+import androidx.compose.ui.tooling.preview.PreviewWrapperProvider
+
 class AppPreviewTheme : PreviewWrapperProvider {
     @Composable
     override fun Wrap(content: @Composable () -> Unit) {
-        MaterialTheme(typography = viddikTypography(), content = content)
+        MaterialTheme(typography = viddikTypography()) {
+            CompositionLocalProvider(LocalAppStrings provides PreviewStrings) { // whatever yours needs
+                Surface { content() }
+            }
+        }
     }
 }
 

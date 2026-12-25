@@ -228,6 +228,9 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     order, because `dynamicTests` shards by index. The test holds every generated method under
     16 KB, a quarter of the limit, and checks that the singletons were there to measure. A shrinking
     module was checked too: KSP deletes the chunk files a run no longer writes.
+    A fixture in a file without `package` is imported by name (`inDefaultPackage`, #98): its qualified name
+    is a bare one, which the generated package does not see. Its provider and wrapper need nothing, being
+    `ClassName`s that KotlinPoet imports by itself. `DefaultPackageViddik.kt` is that shape in the self-test.
   - `ViddikSymbolProcessor` — scans `@ViddikScreenshot`-annotated functions, one-shot (`invoked` guard,
     since KSP calls `process()` repeatedly across rounds). Also reads
     `androidx.compose.ui.tooling.preview.Preview` off the same function when there is one —
@@ -727,8 +730,8 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
     `build.gradle.kts`, not left to `viddik.publishing`'s `afterEvaluate` — `java-gradle-plugin`
     captures `project.version` when it creates the plugin-marker publication, so patching the
     publications afterwards would leave the marker pointing at a version that was never published.
-  - KGP and KSP are `compileOnly`: the consumer's own versions must win, KSP's especially, since it
-    is pinned to their exact Kotlin compiler version. The plugin doesn't apply KSP, it checks for it
+  - KGP and KSP are `compileOnly`: the consumer's own versions must win, KSP's especially, since
+    which one fits depends on their Kotlin version. The plugin doesn't apply KSP, it checks for it
     and fails with the configuration name it would have used.
   - Current KGP rejects a second JVM target in one module outright ("`jvm()` Kotlin Target Already
     Declared"), so `viddik { jvmTarget = ... }` and the "more than one JVM target" error are guards,
@@ -1309,6 +1312,14 @@ included, and with `user.language` on the command line the JDK stops filling in 
 separate `user.language.format`, so formatting follows. The engine's own messages format numbers with
 `Locale.ROOT` regardless — a German JVM printed `24,08%`.
 
+**The time zone is a host input that is not pinned** (`viddik { timeZone }`, unset by default;
+`ViddikTimeZone.kt`, `ViddikTimeZoneTest`). An outside project's first fixture showed a formatted date and
+its golden held for one zone only. A default would move the goldens of every module that shows a time,
+which is a minor version's decision, as the locale's was in 0.8. `user.timezone` is an ordinary system
+property to Gradle, unlike the locale's, so it is an input of the task by itself. The id is checked in the
+plugin because `TimeZone.getTimeZone` answers GMT for one it does not know, `+03:00` included, which
+`ZoneId` accepts.
+
 **The screenshot JVMs are headless** (`viddik { headless }`, `true` by default; `ViddikHeadless.kt`,
 `ViddikHeadlessTest`). A capture never opens a window, but the JVM initialises AWT, and on macOS that
 makes every test fork a foreground application: a Dock icon each, and a user in a fullscreen app on
@@ -1580,9 +1591,11 @@ Downstream consumers depend on `io.github.youndie.viddik:viddik-*` from one of t
 one a given consumer is wired for is in its own `settings.gradle.kts`:
 
 - **Maven Central**, from 0.4.0 on — a released version, no repository to declare beyond
-  `mavenCentral()` in *both* settings blocks (the plugin marker resolves out of `pluginManagement`,
-  which does not look at Central unless told to) and `google()` beside the second, for the
-  `androidx.*` artifacts Compose Multiplatform's desktop variants pull in.
+  `mavenCentral()` and `google()` for dependencies, the second for the `androidx.*` artifacts Compose
+  Multiplatform's desktop variants pull in. Nothing for the plugin: the Plugin Portal, the default of
+  `pluginManagement`, answers for what is on Central. Checked on 25.12.2026 with an empty Gradle user home,
+  0.10.1's marker and jar both downloaded from `plugins.gradle.org`; the docs asked for `mavenCentral()`
+  there until then.
 - **`wip`** (`https://reposilite.kotlin.website/snapshots`, read is anonymous) — every push to `main`
   as `<head>.<run number>` (`0.10.2.<run number>` now). This is where a version lives while it is
   being tried out in a consumer before it is worth a release. Such a build sorts above the release of
