@@ -48,7 +48,7 @@ internal const val CAPTURE_SESSION_TEST_NAME: String = "Capture session"
  * inflated by those; per-fixture outcomes are simply overwritten by the run that produced them, and
  * [summary] only reads the fixtures it is asked about.
  */
-private object RecordTally {
+internal object RecordTally {
     private const val NAMES_SHOWN = 10
 
     /** Display name to "was written", as opposed to kept. */
@@ -65,14 +65,25 @@ private object RecordTally {
     fun summary(displayNames: List<String>): String {
         val written = displayNames.filter { outcomes[it] == true }
         val kept = displayNames.count { outcomes[it] == false }
+        // Neither written nor kept: the fixture threw before there was a picture to compare. Counted here
+        // because leaving it out made a run in which everything failed say that all 0 goldens pass.
+        val failed = displayNames.filter { outcomes[it] == null }
+        if (failed.isNotEmpty()) {
+            return "viddik record: ${failed.size} fixture(s) failed and were not recorded: ${listed(failed)}. " +
+                "Wrote ${written.size} golden(s), kept $kept the verification already accepts." +
+                if (written.isEmpty()) "" else " Written: ${listed(written)}"
+        }
         if (written.isEmpty()) {
             return "viddik record: nothing to write — all $kept golden(s) already pass the " +
                 "verification. --force (or -D$FORCE_RECORD_PROPERTY=true) rewrites them anyway."
         }
-        val names = written.take(NAMES_SHOWN).joinToString()
-        val rest = if (written.size > NAMES_SHOWN) ", +${written.size - NAMES_SHOWN} more" else ""
         return "viddik record: wrote ${written.size} golden(s), kept $kept the verification " +
-            "already accepts. Written: $names$rest"
+            "already accepts. Written: ${listed(written)}"
+    }
+
+    private fun listed(names: List<String>): String {
+        val rest = if (names.size > NAMES_SHOWN) ", +${names.size - NAMES_SHOWN} more" else ""
+        return names.take(NAMES_SHOWN).joinToString() + rest
     }
 }
 
@@ -565,7 +576,10 @@ public object ViddikEngine {
      * construction, and a task that writes nothing and says nothing reads the same as one that never
      * ran. The summary is the run saying which of the two it was.
      */
-    private fun recordTests(selected: List<ViddikComponent>): List<DynamicTest> {
+    internal fun recordTests(selected: List<ViddikComponent>): List<DynamicTest> {
+        // A shard with nothing in it has nothing to say either. Its summary was "all 0 golden(s) already
+        // pass", printed beside the shard whose one fixture had just failed.
+        if (selected.isEmpty()) return emptyList()
         val names = selected.map(::displayNameFor)
         val perFixture =
             selected.map { component ->
