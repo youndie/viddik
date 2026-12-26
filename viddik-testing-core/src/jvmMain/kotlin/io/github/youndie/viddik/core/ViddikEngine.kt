@@ -15,6 +15,7 @@ private const val RECORD_MODE_ENV = "VIDDIK_RECORD_MODE"
 private const val FORCE_RECORD_PROPERTY = "viddik.forceRecord"
 private const val FILTER_PROPERTY = "viddik.filter"
 private const val PREVIEW_CLASSES_PROPERTY = "viddik.previewClasses"
+private const val TEST_CLASSES_PROPERTY = "viddik.testClasses"
 private const val PREVIEW_EXCLUDE_PROPERTY = "viddik.previewExclude"
 private const val PREVIEW_EXCLUDE_SEPARATOR = '|'
 private const val SNAPSHOTS_DIR_PROPERTY = "viddik.snapshotsDir"
@@ -530,19 +531,15 @@ public object ViddikEngine {
         shards: Int = 1,
     ): List<DynamicTest> {
         val loader = ViddikEngine::class.java.classLoader
-        val fixtures =
+        val registered =
             try {
-                GeneratedRegistry.components(loader).orEmpty()
+                GeneratedRegistry.components(loader)
             } catch (failure: InvocationTargetException) {
                 throw failure.targetException
             }
-        val classes =
-            System
-                .getProperty(PREVIEW_CLASSES_PROPERTY)
-                .orEmpty()
-                .split(File.pathSeparatorChar)
-                .filter { it.isNotBlank() }
-                .map(::File)
+        val classes = directories(PREVIEW_CLASSES_PROPERTY)
+        if (registered == null) requireNoFixtures(classes + directories(TEST_CLASSES_PROPERTY))
+        val fixtures = registered.orEmpty()
         val excluded =
             System
                 .getProperty(PREVIEW_EXCLUDE_PROPERTY)
@@ -556,6 +553,20 @@ public object ViddikEngine {
                 .filter { preview -> excluded.none { it.containsMatchIn(displayNameFor(preview)) } }
         requireSomething(fixtures + previews, classes)
         return dynamicTests(fixtures, previews, shard, shards)
+    }
+
+    private fun directories(property: String): List<File> =
+        System
+            .getProperty(property)
+            .orEmpty()
+            .split(File.pathSeparatorChar)
+            .filter { it.isNotBlank() }
+            .map(::File)
+
+    /** Without a registry a fixture is drawn by nobody, and the run must not be green about it. */
+    internal fun requireNoFixtures(classes: List<File>) {
+        val fixtures = PreviewScanner.fixturesIn(classes)
+        check(fixtures.isEmpty()) { PreviewScanner.withoutRegistry(fixtures) }
     }
 
     /** A test class with no tests in it passes, and a run that drew nothing must not. */

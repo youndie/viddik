@@ -69,6 +69,8 @@ target's own source set is, and one in `androidMain` is not. What it stands in i
 - multipreviews, `@PreviewParameter` with its `limit`, `@PreviewWrapper` and parameters with default values
   work.
 
+A module that has no `@ViddikScreenshot` needs no KSP for this, from 0.10.4 on.
+
 A hash in the name of a `@PreviewParameter` value (`State@1b2c3d4e`) is left out, since it is another one in
 every process. A function with `@ViddikScreenshot` as well is listed once, as the fixture.
 

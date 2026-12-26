@@ -38,6 +38,6 @@ public object ViddikShowroomLauncher {
     private fun loadComponents(): List<ViddikComponent> =
         checkNotNull(GeneratedRegistry.components(ViddikShowroomLauncher::class.java.classLoader)) {
             "${GeneratedRegistry.CLASS_NAME} is not on the classpath: this module has no @ViddikScreenshot " +
-                "fixtures yet, or KSP hasn't run over its test source set."
+                "fixtures yet, or KSP isn't applied in it."
         }
 }

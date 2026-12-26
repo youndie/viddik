@@ -124,7 +124,8 @@ viddik {
 ```
 
 `viddikRecord` then records them beside the `@ViddikScreenshot` fixtures, `viddikVerify` checks them, and
-`--component` finds them. A module without a single fixture works too. It is off by default; until the
+`--component` finds them. A module without a single fixture works too, and from 0.10.4 it does not have to
+apply KSP. It is off by default; until the
 first record after turning it on, `viddikVerify` fails for each preview that has no golden.
 
 Which previews are found, what they are called and what they are drawn in is what

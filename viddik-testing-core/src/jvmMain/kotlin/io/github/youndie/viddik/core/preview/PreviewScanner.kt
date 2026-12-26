@@ -31,11 +31,8 @@ internal class PreviewScanner(
         unambiguous(
             fixtures,
             classes
-                .flatMap { root -> root.walkTopDown().filter { it.extension == "class" }.sortedBy { it.path } }
-                .flatMap { file ->
-                    val (owner, methods) = PreviewAnnotations.composablesOf(file.readBytes())
-                    methods.flatMap { previewsOf(owner, it) }
-                },
+                .flatMap(::composablesIn)
+                .flatMap { (owner, methods) -> methods.flatMap { previewsOf(owner, it) } },
         )
 
     private class Found(
@@ -56,7 +53,7 @@ internal class PreviewScanner(
         method: ReadMethod,
     ): List<Entry> {
         // It is in the registry already, under the name and the size its author gave it.
-        if (method.annotations.any { classNameOf(it) == FIXTURE }) return emptyList()
+        if (isFixture(method)) return emptyList()
         val found = method.annotations.fold(Found()) { all, next -> all + expand(next, depth = 0) }
         if (found.previews.isEmpty()) return emptyList()
 
@@ -187,32 +184,63 @@ internal class PreviewScanner(
 
     private fun goldenOf(component: ViddikComponent) = ViddikEngine.fileNameFor(component).lowercase()
 
-    private fun classNameOf(annotation: ReadAnnotation) = PreviewAnnotations.classNameOf(annotation.descriptor)
+    internal companion object {
+        /**
+         * The `@ViddikScreenshot` functions compiled into [classes], for a module that has no registry.
+         * They are found by KSP and by nothing else, so whoever draws without one has to say that they are
+         * not drawn: a run that leaves them out in silence is green about something it never looked at.
+         */
+        fun fixturesIn(classes: List<File>): List<String> =
+            classes
+                .flatMap(::composablesIn)
+                .flatMap { (owner, methods) -> methods.filter(::isFixture).map { "$owner.${it.name}" } }
 
-    private companion object {
-        const val FIXTURE = "io.github.youndie.viddik.annotations.ViddikScreenshot"
-        const val CONTAINER = "\$Container"
-        const val PREVIEW_WRAPPER = "androidx.compose.ui.tooling.preview.PreviewWrapper"
-        const val MAX_MULTIPREVIEW_DEPTH = 8
-        const val MAX_LABEL = 60
+        /** What to say of [fixtures], as [fixturesIn] found them. */
+        fun withoutRegistry(fixtures: List<String>): String {
+            val named = fixtures.take(MAX_NAMED).joinToString()
+            val rest = if (fixtures.size > MAX_NAMED) " and ${fixtures.size - MAX_NAMED} more" else ""
+            return "This module has @ViddikScreenshot on $named$rest, and no registry was generated with it, " +
+                "so it would not be drawn. KSP is what finds it: apply `id(\"com.google.devtools.ksp\")` in the " +
+                "module, at a version that supports your Kotlin version. If it is applied, the function is in the " +
+                "main sources: move it to the test ones or set `viddik { showroomTargets = true }`."
+        }
+
+        private fun composablesIn(root: File): List<Pair<String, List<ReadMethod>>> =
+            root
+                .walkTopDown()
+                .filter { it.extension == "class" }
+                .sortedBy { it.path }
+                .map { PreviewAnnotations.composablesOf(it.readBytes()) }
+                .toList()
+
+        private fun isFixture(method: ReadMethod) = method.annotations.any { classNameOf(it) == FIXTURE }
+
+        private fun classNameOf(annotation: ReadAnnotation) = PreviewAnnotations.classNameOf(annotation.descriptor)
+
+        private const val MAX_NAMED = 5
+        private const val FIXTURE = "io.github.youndie.viddik.annotations.ViddikScreenshot"
+        private const val CONTAINER = "\$Container"
+        private const val PREVIEW_WRAPPER = "androidx.compose.ui.tooling.preview.PreviewWrapper"
+        private const val MAX_MULTIPREVIEW_DEPTH = 8
+        private const val MAX_LABEL = 60
 
         /** `Foo@1b2c3d4e`, and the class name of a lambda, which has an address in it as well. */
-        val IDENTITY = Regex("""([$][$]Lambda[^@\s]*)?@[0-9a-f]{5,8}\b""")
+        private val IDENTITY = Regex("""([$][$]Lambda[^@\s]*)?@[0-9a-f]{5,8}\b""")
 
         /** The second one is what Compose Multiplatform had before the first became common, in 1.10. */
-        val PREVIEWS =
+        private val PREVIEWS =
             setOf(
                 "androidx.compose.ui.tooling.preview.Preview",
                 "org.jetbrains.compose.ui.tooling.preview.Preview",
             )
-        val PREVIEW_PARAMETERS =
+        private val PREVIEW_PARAMETERS =
             setOf(
                 "androidx.compose.ui.tooling.preview.PreviewParameter",
                 "org.jetbrains.compose.ui.tooling.preview.PreviewParameter",
             )
 
         /** Annotations with nothing in them for this, on every function there is. */
-        val PLATFORM = listOf("kotlin.", "java.", "androidx.compose.runtime.", "org.jetbrains.annotations.")
+        private val PLATFORM = listOf("kotlin.", "java.", "androidx.compose.runtime.", "org.jetbrains.annotations.")
     }
 }
 
