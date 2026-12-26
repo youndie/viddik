@@ -863,6 +863,15 @@ Dependency order: `viddik-annotations` (no deps on the others) → `viddik-testi
       has nothing to run on there. The processor is told `generateTests=false`, as for `showroomTargets`. Off by
       default, and not to be turned on in a patch: every module with previews would fail its next verify.
       `samples/previews-only` is that shape, `loopTest` holds the loop's picture to the golden.
+    - **Such a module needs no KSP** (#106), which decided three things. KSP's types are named in `ViddikKspWiring`
+      and nowhere else (`ViddikWithoutKspTest`), since Gradle asks the plugin class for its methods to decorate it,
+      and one with a KSP type in its signature would fail a build that has no KSP. 0.10.3 had none by luck:
+      Kotlin compiles these lambdas to classes of their own, not to methods. With no
+      `previewGoldens` either, the golden tasks depend on a `viddikRequireKsp` that throws, because a `doFirst` of a
+      `Test` without test classes never runs: `NO-SOURCE`, green. And a `@ViddikScreenshot` without a registry
+      fails the run by name (`PreviewScanner.fixturesIn` over main and test classes), in a module *with* KSP too, if its
+      only fixtures are in the main sources without `showroomTargets`. KSP's output directory is a source directory
+      only while KSP is applied, or a module that dropped it would draw its last registry until a `clean`.
     - **A golden's name must be the same in the next process and nobody else's.** `State(onClick=…$$Lambda/0x…@hash)`
       out of a provider is another name every time, so identity hashes are cut (`IDENTITY`). Uniqueness is judged by
       `fileNameFor` in lower case, not by the name: `День` and `Ночь` are both `____.png`. Fixtures have neither
@@ -1229,7 +1238,7 @@ at whatever version `gradle.properties` currently states.
   could not see it. CI runs `build` on it, not only `viddikRecord`: the failure needs
   `kspCommonMainKotlinMetadata` in the task graph, and a record alone does not schedule it.
 - `samples/previews-only` — plain `@Preview`s in `commonMain` and nothing of viddik's: no fixture, no test source,
-  no registry. `previewGoldens` on, one preview excluded because it is random.
+  no registry, no KSP. `previewGoldens` on, one preview excluded because it is random.
 - `samples/android-app` — `com.android.application`. **No `org.jetbrains.kotlin.android`**: AGP 9 has
   Kotlin support built in and refuses the plugin by name if you add it. Plugin versions are declared
   once in `samples/build.gradle.kts` with `apply false`, because Gradle rejects a versioned request

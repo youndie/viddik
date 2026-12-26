@@ -24,6 +24,8 @@ private const val LABELS = "$MAIN/Labels.kt"
 private const val CARD_FILE = "$MAIN/Card.kt"
 private const val BUILD_FILE = "app/build.gradle.kts"
 private const val PREVIEW_GOLDENS = "locale = \"en-US\"\n    previewGoldens = true"
+private const val KSP = "com.google.devtools.ksp"
+private const val CARD_FUNCTION = "app.FixturesKt.CardFixture"
 private const val FIXTURES = "app/src/desktopTest/kotlin/app/Fixtures.kt"
 
 /**
@@ -166,6 +168,37 @@ class LoopTest {
         } finally {
             edit(BUILD_FILE, PREVIEW_GOLDENS, "locale = \"en-US\"")
         }
+    }
+
+    /** Not applied and not on the build's classpath: the plugin has to load without KSP's classes as well. */
+    @Test
+    fun `a module without KSP has its previews and is not silent about a fixture`() {
+        val files = listOf("build.gradle.kts", BUILD_FILE, FIXTURES).map(project::file)
+        val before = files.map { it.readText() }
+        try {
+            files.take(2).forEach { file ->
+                file.writeText(file.readLines().filterNot { KSP in it }.joinToString("\n", postfix = "\n"))
+            }
+            val needless = project.gradle(":app:viddikVerify")
+            assertNotEquals(0, needless.code, "$needless")
+            assertTrue(KSP in needless.output && "previewGoldens = true" in needless.output, "$needless")
+
+            assertEquals("rendered", project.viddik("show", PLAIN).status)
+            val fixture = project.viddik("show", CARD)
+            assertEquals("no-fixture", fixture.status, "$fixture")
+            assertTrue(CARD_FUNCTION in fixture.output, "$fixture")
+
+            edit(BUILD_FILE, "locale = \"en-US\"", PREVIEW_GOLDENS)
+            val unregistered = project.gradle(":app:viddikVerify")
+            assertNotEquals(0, unregistered.code, "$unregistered")
+            assertTrue(CARD_FUNCTION in unregistered.output, "$unregistered")
+
+            project.file(FIXTURES).writeText("package app\n")
+            assertDrawsTheGolden(PLAIN)
+        } finally {
+            files.zip(before).forEach { (file, text) -> file.writeText(text) }
+        }
+        assertDrawsTheGolden(CARD)
     }
 
     @Test

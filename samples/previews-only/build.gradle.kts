@@ -2,12 +2,11 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
     id("io.github.youndie.viddik")
 }
 
 // THE THIRD SHAPE: a module that knows nothing of viddik but the plugin. It has `@Preview`s, private ones
-// in `commonMain`, and no `@ViddikScreenshot`, no test source and no registry. KSP generates nothing here,
+// in `commonMain`, and no `@ViddikScreenshot`, no test source and no registry. KSP is not applied,
 // so the test class can only come from the plugin and must not name a registry that is not there.
 kotlin {
     jvm("desktop")

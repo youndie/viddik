@@ -33,8 +33,16 @@ plugins {
 ```
 
 The plugin adds the dependencies, puts the processor on the right KSP configuration, registers the
-generated-source directory and the tasks. KSP is yours to apply, because which of its versions
-fits depends on your Kotlin; the plugin checks that it is there. KSP numbers its releases on its own since
+generated-source directory and the tasks.
+
+KSP finds the `@ViddikScreenshot` fixtures and writes the registry, so a module with fixtures or with
+`showroomTargets` needs it. From 0.10.4 a module with only plain `@Preview`s does not: the
+[loop](loop.md#plain-previews) draws them without it, and
+[`previewGoldens`](fixtures.md#goldens-for-plain-previews) records them. A fixture in a module without KSP is
+an error that names it, not a fixture passed over.
+
+KSP is yours to apply, because which of its versions
+fits depends on your Kotlin; the plugin says so when it is missing and needed. KSP numbers its releases on its own since
 2.3, so there is no KSP `2.5.0-…` to look for: 2.3.15 is the one viddik is built and tested with on Kotlin
 2.5.0, and [its releases](https://github.com/google/ksp/releases) say what a later one supports. Compose is yours too: the plugin adds no
 `material3` or `compose.desktop` dependency, since it cannot know which of them your fixtures use.

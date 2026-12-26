@@ -79,6 +79,7 @@ public object ViddikLoopServer {
                 outDir = files.out,
                 designDir = File(manifest.one("design")),
                 previewClasses = manifest.files("preview-classes"),
+                testClasses = manifest.files("test-classes"),
             )
         private val session =
             LoopSession(

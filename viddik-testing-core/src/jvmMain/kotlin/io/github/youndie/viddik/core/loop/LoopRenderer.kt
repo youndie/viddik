@@ -58,6 +58,8 @@ internal class LoopRenderer(
     private val designDir: File? = null,
     /** The module's own compiled classes, which is where its plain `@Preview`s are looked for. */
     private val previewClasses: List<File> = emptyList(),
+    /** Those of its tests, where a fixture may be that no registry has. */
+    private val testClasses: List<File> = emptyList(),
     private val timeoutSeconds: Long = RENDER_TIMEOUT_SECONDS,
     private val capture: (ViddikComponent) -> BufferedImage = ::captureFixture,
 ) : LoopDrawing {
@@ -69,7 +71,9 @@ internal class LoopRenderer(
     override fun names(): List<String> =
         generation().use { generation ->
             val fixtures = components(generation)
-            (fixtures + previews(generation, fixtures)).map(::nameOf)
+            (fixtures + previews(generation, fixtures)).map(::nameOf).ifEmpty {
+                throw nothing(unregistered(fixtures))
+            }
         }
 
     override fun draw(query: String): LoopDrawing.Drawn =
@@ -168,13 +172,8 @@ internal class LoopRenderer(
             if (matching.isEmpty()) matching = found.matching()
         }
         matching.singleOrNull()?.let { return it }
-        if (components.isEmpty()) {
-            throw LoopDrawing.NoPicture(
-                LoopAnswer.Status.NO_FIXTURE,
-                null,
-                listOf("This module has nothing to draw yet: no @ViddikScreenshot fixture and no @Preview."),
-            )
-        }
+        val unregistered = unregistered(fixtures)
+        if (components.isEmpty()) throw nothing(unregistered)
         val (sentence, names) =
             if (matching.isEmpty()) {
                 "No fixture matches \"$query\". This module has:" to components
@@ -183,7 +182,23 @@ internal class LoopRenderer(
             }
         val shown = names.take(NAMES_SHOWN).map { "  ${nameOf(it)}" }
         val rest = if (names.size > NAMES_SHOWN) listOf("  … ${names.size - NAMES_SHOWN} more") else emptyList()
-        throw LoopDrawing.NoPicture(LoopAnswer.Status.NO_FIXTURE, null, listOf(sentence) + shown + rest)
+        throw LoopDrawing.NoPicture(LoopAnswer.Status.NO_FIXTURE, null, listOf(sentence) + shown + rest + unregistered)
+    }
+
+    private fun nothing(unregistered: List<String>) =
+        LoopDrawing.NoPicture(
+            LoopAnswer.Status.NO_FIXTURE,
+            null,
+            unregistered.ifEmpty {
+                listOf("This module has nothing to draw yet: no @ViddikScreenshot fixture and no @Preview.")
+            },
+        )
+
+    /** Why a fixture somebody can see in the sources is not among [fixtures], if there is one. */
+    private fun unregistered(fixtures: List<ViddikComponent>): List<String> {
+        if (fixtures.isNotEmpty()) return emptyList()
+        val found = PreviewScanner.fixturesIn(previewClasses + testClasses)
+        return if (found.isEmpty()) emptyList() else listOf(PreviewScanner.withoutRegistry(found))
     }
 
     private fun designOf(

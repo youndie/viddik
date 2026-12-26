@@ -23,16 +23,12 @@ private const val MAGENTA = 0xFFFF00FF.toInt()
 
 /** Against `PlainPreviews.kt`, compiled into this module's own test classes. */
 class PreviewScannerTest {
-    private val scanner =
-        PreviewScanner(
-            listOf(
-                File(
-                    PreviewScannerTest::class.java.protectionDomain.codeSource.location
-                        .toURI(),
-                ),
-            ),
-            PreviewScannerTest::class.java.classLoader,
+    private val classes =
+        File(
+            PreviewScannerTest::class.java.protectionDomain.codeSource.location
+                .toURI(),
         )
+    private val scanner = PreviewScanner(listOf(classes), PreviewScannerTest::class.java.classLoader)
     private val everything = scanner.scan()
     private val previews =
         everything.filter { it.group.endsWith("PlainPreviews") || it.group == "InAClass" }
@@ -146,6 +142,13 @@ class PreviewScannerTest {
     @Test
     fun `a function that is a fixture already is not a preview as well`() =
         assertTrue(everything.none { "PreviewDrivenButton" in it.name || "MultiPreviewButton" in it.name })
+
+    @Test
+    fun `a fixture is found by its annotation, a preview is not one`() {
+        val fixtures = PreviewScanner.fixturesIn(listOf(classes))
+        assertTrue(fixtures.any { it.endsWith(".PreviewDrivenButton") }, "$fixtures")
+        assertTrue(fixtures.none { "PlainPreviews" in it }, "$fixtures")
+    }
 
     @Test
     fun `two of one name are told apart by their packages`() {

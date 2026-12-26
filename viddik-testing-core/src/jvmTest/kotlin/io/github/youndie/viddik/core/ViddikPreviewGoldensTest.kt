@@ -107,6 +107,19 @@ class ViddikPreviewGoldensTest {
         assertTrue("found nothing to draw" in failure.message.orEmpty())
     }
 
+    /** The case of a module without KSP: nothing draws its fixtures, so nothing may be green about them. */
+    @Test
+    fun `fixtures without a registry are a failure that names them`(
+        @TempDir empty: File,
+    ) {
+        val failure = assertThrows<IllegalStateException> { ViddikEngine.requireNoFixtures(listOf(empty, classes)) }
+        val message = failure.message.orEmpty()
+        assertTrue("Viddik" in message && "more, and no registry" in message, message)
+        assertTrue("com.google.devtools.ksp" in message && "showroomTargets" in message, message)
+
+        ViddikEngine.requireNoFixtures(listOf(empty, File(empty, "none")))
+    }
+
     private companion object {
         const val CLASSES = "viddik.previewClasses"
         const val EXCLUDE = "viddik.previewExclude"

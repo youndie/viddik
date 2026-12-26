@@ -69,6 +69,9 @@ That is the whole setup: the plugin adds the dependencies, the KSP processor and
 names your module's shape needs. viddik 0.10 works with Compose Multiplatform 1.13, Kotlin 2.5 and
 JDK 21. Options, compatibility and the setup without the plugin: [docs/configuration.md](docs/configuration.md).
 
+A module that only wants goldens for the `@Preview`s it has needs no KSP from 0.10.4 on
+([docs/fixtures.md](docs/fixtures.md#goldens-for-plain-previews)).
+
 ## How it compares
 
 Measured in [screenshot-bench](https://github.com/youndie/screenshot-bench): the same generated

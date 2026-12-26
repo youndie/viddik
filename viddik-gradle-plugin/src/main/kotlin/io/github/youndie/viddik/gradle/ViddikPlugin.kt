@@ -1,14 +1,9 @@
 package io.github.youndie.viddik.gradle
 
-import com.google.devtools.ksp.gradle.KspAATask
-import com.google.devtools.ksp.gradle.KspExtension
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.artifacts.ArtifactView
 import org.gradle.api.artifacts.Configuration
-import org.gradle.api.artifacts.component.ProjectComponentIdentifier
-import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.provider.Provider
@@ -21,11 +16,9 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
-import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import java.io.File
-import java.util.concurrent.Callable
 
 /**
  * Wires viddik screenshot testing into a module.
@@ -43,14 +36,11 @@ import java.util.concurrent.Callable
  * ```
  *
  * KSP is the consumer's to apply: which of its versions fits depends on their Kotlin version, so the
- * plugin can only check that it's there.
+ * plugin can only check that it's there. A module with plain `@Preview`s and no fixture needs none.
  */
 public class ViddikPlugin : Plugin<Project> {
-    /** The KSP argument is project-wide; a module with two JVM targets must not add it twice. */
-    private var generateTestsOptionApplied = false
-
-    /** The declarations transform is registered once per project, however many JVM targets it has. */
-    private var declarationsTransformRegistered = false
+    /** Only called once KSP is there: its types are named in that class and nowhere else. */
+    private val ksp = ViddikKspWiring()
 
     override fun apply(target: Project) {
         val extension = target.extensions.create(EXTENSION_NAME, ViddikExtension::class.java)
@@ -92,22 +82,20 @@ public class ViddikPlugin : Plugin<Project> {
                 .withType(KotlinJvmTarget::class.java)
                 .all { jvmTarget ->
                     target.wireSources(extension, jvmTarget.layout())
-                    target.wireKspDeclarations(extension, jvmTarget)
+                    target.plugins.withId(KSP_PLUGIN_ID) { ksp.wireDeclarations(target, extension, jvmTarget) }
                 }
             target.wireCommonRegistry(extension)
         }
         target.plugins.withId(JVM_PLUGIN_ID) {
             target.wireSources(extension, ViddikLayout.forJvm())
-            target.wireKspDeclarations(
-                extension,
-                target.extensions.getByType(KotlinJvmProjectExtension::class.java).target,
-            )
+            val jvmTarget = target.extensions.getByType(KotlinJvmProjectExtension::class.java).target
+            target.plugins.withId(KSP_PLUGIN_ID) { ksp.wireDeclarations(target, extension, jvmTarget) }
         }
 
         target.afterEvaluate { project ->
             val module = project.detectModule()
-            project.requireKsp(module)
             project.wireTasks(extension, module)
+            if (!project.plugins.hasPlugin(KSP_PLUGIN_ID)) project.withoutKsp(extension, module)
 
             val verifyOnCheck =
                 extension.verifyOnCheck.get() || project.providers.gradleProperty(VERIFY_PROPERTY).isPresent
@@ -220,13 +208,39 @@ public class ViddikPlugin : Plugin<Project> {
         )
     }
 
-    private fun Project.requireKsp(module: ModuleShape) {
-        if (plugins.hasPlugin(KSP_PLUGIN_ID)) return
-        throw GradleException(
-            "viddik generates its component registry with KSP, which $displayName doesn't apply. Add " +
-                "`id(\"com.google.devtools.ksp\")` — at a version that supports your Kotlin version — and the " +
-                "plugin will put the processor on `${module.layout.kspConfigurationName}` for you.",
-        )
+    /**
+     * What a module can do without KSP: draw its `@Preview`s, which are read out of its classes, in the
+     * loop and with `previewGoldens` as goldens. A registry it cannot have.
+     *
+     * The golden tasks fail through a task of their own and not in a `doFirst`: with no test class
+     * written, Gradle skips them as having no source, and a skipped verification is a green one.
+     */
+    private fun Project.withoutKsp(
+        extension: ViddikExtension,
+        module: ModuleShape,
+    ) {
+        val apply =
+            "Add `id(\"$KSP_PLUGIN_ID\")`, at a version that supports your Kotlin version, and the " +
+                "plugin will put the processor on `${module.layout.kspConfigurationName}` for you."
+        if (extension.showroomTargets.get()) {
+            throw GradleException(
+                "`viddik { showroomTargets = true }` has KSP generate the registry of the showroom, and " +
+                    "$displayName doesn't apply KSP. $apply",
+            )
+        }
+        if (extension.previewGoldens.get()) return
+        val message =
+            "viddik finds @ViddikScreenshot fixtures with KSP, which $displayName doesn't apply. $apply If the " +
+                "module has only plain @Preview functions, `viddik { previewGoldens = true }` gives them goldens " +
+                "without it."
+        val required =
+            tasks.register(REQUIRE_KSP_TASK) { task ->
+                task.description = "Says why this module has no goldens to record or verify."
+                task.doLast { throw GradleException(message) }
+            }
+        listOf(VERIFY_TASK, RECORD_TASK, DESIGN_PARITY_TASK).forEach { name ->
+            tasks.named(name).configure { it.dependsOn(required) }
+        }
     }
 
     /**
@@ -248,7 +262,9 @@ public class ViddikPlugin : Plugin<Project> {
                 .getByType(KotlinProjectExtension::class.java)
                 .sourceSets
                 .getByName(layout.testSourceSetName)
-        testSourceSet.kotlin.srcDir(layout.generatedSourceDir)
+        // Only while there is a KSP to write there: a module that dropped it still has the last registry on
+        // disk until a `clean`, and would go on drawing that one without the fixtures added since.
+        plugins.withId(KSP_PLUGIN_ID) { testSourceSet.kotlin.srcDir(layout.generatedSourceDir) }
 
         // The test class of `showroomTargets` and of `previewGoldens`. Registered whether or not either is
         // on — the task itself writes nothing when both are off — because the source directory has to be
@@ -270,140 +286,9 @@ public class ViddikPlugin : Plugin<Project> {
             }
         testSourceSet.kotlin.srcDir(generateTests.flatMap { it.outputDir })
 
-        plugins.withId(KSP_PLUGIN_ID) {
-            if (generateTestsOptionApplied) return@withId
-            generateTestsOptionApplied = true
-            // With `showroomTargets` or `previewGoldens` on there is exactly one producer of the test class and it is
-            // not the processor: KSP would be running over an empty test source set and skip. Telling
-            // it `generateTests=false` is what keeps the two from both writing
-            // `GeneratedViddikTests.kt` should the consumer also leave a fixture in that source set.
-            val option =
-                extension.generateTests
-                    .zip(extension.showroomTargets) { tests, showroom -> tests && !showroom }
-                    .zip(extension.previewGoldens) { tests, previews ->
-                        "$GENERATE_TESTS_OPTION=${tests && !previews}"
-                    }
-            val shardsOption = extension.shards.map { "$SHARDS_OPTION=$it" }
-            // A `CommandLineArgumentProvider` rather than `arg(key, value)`: the value is read at
-            // execution time, by which point `viddik { }` has been evaluated. It is project-wide,
-            // which is why the processor works out from the platforms it is handed whether the run in
-            // front of it is the common one or a single JVM compilation.
-            extensions.getByType(KspExtension::class.java).arg { listOf(option.get(), shardsOption.get()) }
-
-            // The provider above delivers the options, but Gradle cannot see them: a
-            // CommandLineArgumentProvider written as a lambda declares no inputs, so the KSP task's
-            // cache key does not contain them. With `org.gradle.caching=true` that means changing
-            // `generateTests` or `shards` restores a cached output generated under the *previous*
-            // values — the feature silently does nothing, and which classes exist depends on cache
-            // history. Found on a consumer suite, where `shards = 4` kept producing one test class
-            // until the cache was bypassed.
-            tasks.matching { it.name.startsWith(KSP_TASK_PREFIX) }.configureEach { task ->
-                task.inputs.property(GENERATE_TESTS_OPTION, option)
-                task.inputs.property(SHARDS_OPTION, extension.shards)
-            }
-        }
+        plugins.withId(KSP_PLUGIN_ID) { ksp.passOptions(this, extension) }
 
         addViddikDependencies(extension, layout)
-    }
-
-    /**
-     * Hands the test source set's KSP run a declarations-only snapshot of the main classes instead of
-     * the classes themselves — see [ViddikExtension.kspDeclarationSnapshot] for why.
-     *
-     * The swap happens in `taskGraph.whenReady`, and has to: KSP fills its classpath in the action it
-     * registers its task with, and Gradle runs that action *after* any `configureEach` declared
-     * earlier, so a `configureEach` sees an empty classpath and anything it sets is appended to rather
-     * than replaced. By `whenReady` every scheduled task is configured and none has been fingerprinted.
-     * The dependency on the snapshot task is declared up front instead, because the graph is already
-     * built by then.
-     */
-    private fun Project.wireKspDeclarations(
-        extension: ViddikExtension,
-        target: KotlinTarget,
-    ) {
-        plugins.withId(KSP_PLUGIN_ID) {
-            registerDeclarationsTransform()
-            val main = target.compilations.getByName(MAIN_COMPILATION)
-            val test = target.compilations.getByName(TEST_COMPILATION)
-            // compileTestKotlin → kspTestKotlin, compileTestKotlinDesktop → kspTestKotlinDesktop.
-            val kspTaskName = test.compileKotlinTaskName.replaceFirst(COMPILE_TASK_PREFIX, KSP_TASK_PREFIX)
-            val mainClasses = main.output.classesDirs
-            val snapshot =
-                tasks.register(
-                    "viddik${kspTaskName.replaceFirstChar { it.uppercaseChar() }}Declarations",
-                    ViddikKspDeclarationsTask::class.java,
-                ) { task ->
-                    task.description = "Snapshots the declarations of the main classes for :$kspTaskName."
-                    task.classes.from(mainClasses)
-                    task.outputDir.set(layout.buildDirectory.dir("$KSP_DECLARATIONS_DIR/$kspTaskName"))
-                    task.onlyIf { extension.kspDeclarationSnapshot.get() }
-                }
-            // Other modules of this build on the test compile classpath, as they are and as snapshots.
-            // Only jars and class directories, both sides: those are the two kinds the transform takes,
-            // so every artifact swapped out has its snapshot swapped in, and anything else a project
-            // publishes stays on the classpath untouched.
-            val compileClasspath = configurations.getByName(test.compileDependencyConfigurationName)
-            val projectArtifacts =
-                files(
-                    compileClasspath.projectArtifacts(ArtifactTypeDefinition.JAR_TYPE),
-                    compileClasspath.projectArtifacts(ArtifactTypeDefinition.JVM_CLASS_DIRECTORY),
-                )
-            val projectDeclarations = compileClasspath.projectArtifacts(DECLARATIONS_ARTIFACT_TYPE)
-            tasks.withType(KspAATask::class.java).configureEach { ksp ->
-                if (ksp.name == kspTaskName) {
-                    ksp.dependsOn(
-                        extension.kspDeclarationSnapshot.map { on ->
-                            if (on) listOf(snapshot, projectDeclarations) else emptyList()
-                        },
-                    )
-                }
-            }
-            // By path, and through this project's own container: under isolated projects a project
-            // may not touch tasks other projects put in the graph, which `graph.allTasks` does.
-            val kspTaskPath = "${path.removeSuffix(":")}:$kspTaskName"
-            gradle.taskGraph.whenReady { graph ->
-                if (!extension.kspDeclarationSnapshot.get() || !graph.hasTask(kspTaskPath)) return@whenReady
-                val libraries =
-                    tasks
-                        .named(kspTaskName, KspAATask::class.java)
-                        .get()
-                        .kspConfig.libraries
-                val declared = files(*libraries.from.toTypedArray())
-                libraries.setFrom(
-                    files(
-                        Callable {
-                            val swapped = mainClasses.files + projectArtifacts.files
-                            declared.filter { it !in swapped }
-                        },
-                    ),
-                    projectDeclarations,
-                    snapshot.flatMap { it.outputDir },
-                )
-            }
-        }
-    }
-
-    /** The artifacts of other modules of this build on [this] classpath, with the given artifact type. */
-    private fun Configuration.projectArtifacts(artifactType: String) =
-        incoming
-            .artifactView { view: ArtifactView.ViewConfiguration ->
-                view.componentFilter { it is ProjectComponentIdentifier }
-                view.attributes { it.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, artifactType) }
-                // Lenient: a project artifact of another kind has no snapshot, and is simply not in
-                // either view — so it is neither removed from the classpath nor replaced.
-                view.lenient(true)
-            }.files
-
-    /** Jar → snapshot and class directory → snapshot, registered once per project. */
-    private fun Project.registerDeclarationsTransform() {
-        if (declarationsTransformRegistered) return
-        declarationsTransformRegistered = true
-        listOf(ArtifactTypeDefinition.JAR_TYPE, ArtifactTypeDefinition.JVM_CLASS_DIRECTORY).forEach { from ->
-            dependencies.registerTransform(ViddikDeclarationsTransform::class.java) { spec ->
-                spec.from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, from)
-                spec.to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, DECLARATIONS_ARTIFACT_TYPE)
-            }
-        }
     }
 
     /**
@@ -534,6 +419,7 @@ public class ViddikPlugin : Plugin<Project> {
             runtime = module.runtime,
             runtimeClasspath = module.runtimeClasspath,
             mainClasses = module.mainClassesDirs,
+            testClasses = module.testClassesDirs,
             designDir = designDir,
             snapshotsDir = snapshotsDir,
             reportsDir = extension.reportsDir.getOrElse(DEFAULT_REPORTS_DIR),
@@ -647,12 +533,8 @@ public class ViddikPlugin : Plugin<Project> {
             extension.sceneReuse.orNull?.let { task.systemProperty(SCENE_REUSE_PROPERTY, it) }
             extension.glyphCheck.orNull?.let { task.systemProperty(GLYPH_CHECK_PROPERTY, it) }
             if (extension.previewGoldens.get()) {
-                // Relative, like the snapshots directory: a test runs in its project's directory, and an
-                // absolute path would be another input on every machine. A build directory on another drive
-                // has no relative one.
-                val classes =
-                    module.mainClassesDirs.files.map { it.relativeToOrSelf(projectDir).invariantSeparatorsPath }
-                task.systemProperty(PREVIEW_CLASSES_PROPERTY, classes.joinToString(File.pathSeparator))
+                task.systemProperty(PREVIEW_CLASSES_PROPERTY, relativePaths(module.mainClassesDirs))
+                task.systemProperty(TEST_CLASSES_PROPERTY, relativePaths(module.testClassesDirs))
                 extension.previewGoldensExclude
                     .get()
                     .takeIf { it.isNotEmpty() }
@@ -686,6 +568,16 @@ public class ViddikPlugin : Plugin<Project> {
     }
 
     /**
+     * [directories] as one system property. Relative, like the snapshots directory: a test runs in its
+     * project's directory, and an absolute path would be another input on every machine. A build
+     * directory on another drive has no relative one.
+     */
+    private fun Project.relativePaths(directories: FileCollection): String =
+        directories.files.joinToString(File.pathSeparator) {
+            it.relativeToOrSelf(projectDir).invariantSeparatorsPath
+        }
+
+    /**
      * `snapshotsDir` deliberately has no convention: its default depends on the module's shape, which
      * isn't known until `afterEvaluate` — see [wire].
      */
@@ -716,6 +608,7 @@ public class ViddikPlugin : Plugin<Project> {
         const val RECORD_TASK = "viddikRecord"
         const val DESIGN_PARITY_TASK = "viddikDesignParity"
         const val SHOWROOM_TASK = "viddikShowroom"
+        const val REQUIRE_KSP_TASK = "viddikRequireKsp"
 
         const val KMP_PLUGIN_ID = "org.jetbrains.kotlin.multiplatform"
         const val JVM_PLUGIN_ID = "org.jetbrains.kotlin.jvm"
@@ -723,15 +616,10 @@ public class ViddikPlugin : Plugin<Project> {
 
         const val MAIN_COMPILATION = "main"
         const val TEST_COMPILATION = "test"
-        const val COMPILE_TASK_PREFIX = "compile"
-        const val KSP_DECLARATIONS_DIR = "viddik/ksp-declarations"
-        const val DECLARATIONS_ARTIFACT_TYPE = "viddik-declarations"
         const val GENERATED_TESTS_PATTERN = "*GeneratedViddikTests*"
         const val SHOWROOM_MAIN_CLASS = "io.github.youndie.viddik.core.ViddikShowroomLauncher"
 
         const val VERIFY_PROPERTY = "viddik.verify"
-        const val GENERATE_TESTS_OPTION = "viddik.generateTests"
-        const val SHARDS_OPTION = "viddik.shards"
         const val COMMON_SOURCE_SET = "commonMain"
         const val COMMON_API_CONFIGURATION = "commonMainApi"
         const val COMMON_KSP_CONFIGURATION = "kspCommonMainMetadata"
@@ -750,6 +638,7 @@ public class ViddikPlugin : Plugin<Project> {
         const val PRONOUNCED_PIXEL_BUDGET_PROPERTY = "viddik.pronouncedPixelBudget"
         const val SCENE_REUSE_PROPERTY = "viddik.sceneReuse"
         const val PREVIEW_CLASSES_PROPERTY = "viddik.previewClasses"
+        const val TEST_CLASSES_PROPERTY = "viddik.testClasses"
         const val PREVIEW_EXCLUDE_PROPERTY = "viddik.previewExclude"
         const val GLYPH_CHECK_PROPERTY = "viddik.glyphCheck"
         const val GLYPH_CHECK_FONT_PROPERTY = "viddik.glyphCheckFont"
