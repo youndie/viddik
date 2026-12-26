@@ -25,7 +25,8 @@ mismatched and pronounced pixel counts, the share, the largest channel delta, th
 changed (rectangles, largest first: one over a button means the button changed, hundreds over every
 line mean the glyphs did), the thresholds that decided it and where the tolerance came from
 (`fixture`, `run`, `default`), the paths of the PNGs above, and `verifiedAt`. A shard or a
-`--component` run replaces only the entries of the fixtures it ran; an entry whose fixture the module no
+`--component` run replaces only the entries of the fixtures it ran, so after one `compared` and `failed` count
+earlier results of the others too, and `verifiedAt` says which are which; an entry whose fixture the module no
 longer has is dropped.
 
 A golden that is not an image fails its fixture with the path in the message. With goldens in Git

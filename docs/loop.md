@@ -28,8 +28,9 @@ right here is what `viddikVerify` will hold the module to, on any of the three.
 ## What it answers
 
 `show` takes a fixture's name, or any part of it that means one fixture; `list` prints the names;
-`stop` ends the process. With `--json` the answer is JSON, and the same JSON is in
-`build/viddik/loop/out/answer.json` either way. The exit code is 0 for `rendered` and for nothing else.
+`stop` ends the process. With `--json` the answer of `show` is JSON
+([an example](agents.md#2-editing-a-composable-and-looking-at-it)), and the same JSON is in
+`build/viddik/loop/out/answer.json` either way. The exit code of `show` is 0 for `rendered` and for nothing else.
 
 | status | exit | what happened |
 |---|---|---|
@@ -39,7 +40,10 @@ right here is what `viddikVerify` will hold the module to, on any of the three.
 | `render-error` | 1 | the fixture threw; the message and where in your code |
 | `stale` | 1 | the sources kept changing while Gradle was building them, or one changed in a way Gradle cannot see |
 | `no-fixture` | 2 | the name means none, or several; they are listed |
-| `stopped`, `not running` | 2 | start it again with `viddikLoop` |
+| `stopped` | 2 | start it again with `viddikLoop` |
+
+If no process is there to answer, the script prints `not running: …` and exits with 2 as well. That is a line of
+text even with `--json`, and what the last question left in `out/` stays there.
 
 If the module has a design reference for the fixture ([design-parity.md](design-parity.md)), the
 answer has the share of pixels that differ from it, and the three panels side by side in
@@ -90,7 +94,7 @@ An old picture passed for a new one is worse than none, so that is what most of 
 - Gradle is asked to look at the files itself (`--no-watch-fs`) rather than to wait for the system to say
   that one changed. On a busy machine that message can come after the build has started.
 - The earlier pictures are deleted before anything else happens. If the answer is not `rendered`, there
-  is no picture.
+  is no picture. Only `not running` is no such answer: with nobody there, nothing is deleted either.
 - The content of every source and build file is read before the build and again after the render. An
   edit in between means building again, up to three times, and then `stale`.
 - `sources` in the answer is a hash of what the picture was made from, with the files that are new in it.

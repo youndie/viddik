@@ -47,16 +47,16 @@ what the tests, the showroom and design parity all read. There is nothing to wir
 @Preview(name = "AppButton - Primary", group = "Buttons", widthDp = 320)
 @Composable
 fun AppButtonPrimaryPreview() {
-    MaterialTheme {
+    MaterialTheme(typography = viddikTypography()) {
         Button(onClick = {}) { Text("Continue") }
     }
 }
 ```
 
 Worth doing because that one annotation is read by three different things: the IDE preview pane,
-Android's own screenshot tooling, and viddik. In Compose Multiplatform 1.12 it is literally the same
-`androidx.compose.ui.tooling.preview.Preview` on Android and in `commonMain`, so a fixture declares
-its name and size once and every tool agrees on them.
+Android's own screenshot tooling, and viddik. `androidx.compose.ui.tooling.preview.Preview` is the same
+annotation on Android and in `commonMain`, so a fixture declares its name and size once and every tool
+agrees on them. It comes with `org.jetbrains.compose.ui:ui-tooling-preview`.
 
 `@ViddikScreenshot` stays the opt-in: a `@Preview` alone is not a golden, since many are written purely for
 the IDE. To look at one, [the loop](loop.md#plain-previews) draws it as it is. To have goldens of all of them,
@@ -125,8 +125,8 @@ viddik {
 
 `viddikRecord` then records them beside the `@ViddikScreenshot` fixtures, `viddikVerify` checks them, and
 `--component` finds them. A module without a single fixture works too, and from 0.10.4 it does not have to
-apply KSP. It is off by default; until the
-first record after turning it on, `viddikVerify` fails for each preview that has no golden.
+apply KSP. It is off by default; until the first record after turning it on, `viddikVerify` fails for each
+preview that has no golden.
 
 Which previews are found, what they are called and what they are drawn in is what
 [the loop](loop.md#plain-previews) does, and `viddik list` shows the names. A function that has
@@ -194,7 +194,10 @@ on a JVM test harness:
 @Composable
 fun CardPreview() {
     val dark = LocalViddikDarkTheme.current
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(
+        colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
+        typography = viddikTypography(),
+    ) {
         Card { Text("Hello") }
     }
 }
@@ -203,7 +206,7 @@ fun CardPreview() {
 ## Size
 
 Width defaults to 400px; height defaults to **auto** — the engine renders into a tall canvas, measures
-the actual composed content height, and crops to it. No more hand-picking `height = 680` per fixture:
+the actual composed content height, and crops to it:
 
 ```kotlin
 @ViddikScreenshot(name = "Chip", group = "Widgets") // height auto-fits (width 400px by default)
