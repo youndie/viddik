@@ -41,11 +41,13 @@ KSP finds the `@ViddikScreenshot` fixtures and writes the registry, so a module 
 [`previewGoldens`](fixtures.md#goldens-for-plain-previews) records them. A fixture in a module without KSP is
 an error that names it, not a fixture passed over.
 
-KSP is yours to apply, because which of its versions
-fits depends on your Kotlin; the plugin says so when it is missing and needed. KSP numbers its releases on its own since
-2.3, so there is no KSP `2.5.0-…` to look for: 2.3.15 is the one viddik is built and tested with on Kotlin
-2.5.0, and [its releases](https://github.com/google/ksp/releases) say what a later one supports. Compose is yours too: the plugin adds no
-`material3` or `compose.desktop` dependency, since it cannot know which of them your fixtures use.
+KSP is yours to apply, because which of its versions fits depends on your Kotlin; the plugin says so when it is
+missing and needed. KSP numbers its releases on its own since 2.3, so there is no KSP `2.5.0-…` to look for:
+2.3.15 is the one viddik is built and tested with on Kotlin 2.5.0, and
+[its releases](https://github.com/google/ksp/releases) say what a later one supports.
+
+Compose is yours too: the plugin adds no `material3` or `compose.desktop` dependency, since it cannot know which of
+them your fixtures use.
 
 Getting those names right is the part the plugin exists for: a `jvm("desktop")` target needs
 `kspDesktopTest` / `src/desktopTest/snapshots`, an unnamed `jvm()` needs `kspJvmTest` /
@@ -113,6 +115,7 @@ viddik {
 | `previewGoldens` | `false` | goldens for the module's plain `@Preview`s too; from 0.10.3 ([fixtures.md](fixtures.md#goldens-for-plain-previews)) |
 | `previewGoldensExclude` | none | previews to leave out of them, as patterns like `--component`'s |
 | `generateTests` | `true` | `false` generates the registry only, no JUnit 5 tests |
+| `jvmTarget` | found by itself | name of the JVM target with the fixtures; Kotlin allows one per module, so there is normally nothing to set |
 | `addDependencies` | `true` | `false` to declare the viddik artifacts yourself |
 | `viddikVersion` | the plugin's version | version of the artifacts the plugin adds |
 

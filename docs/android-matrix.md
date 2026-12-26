@@ -14,6 +14,7 @@ and the page shows where and by how much. It fails only when a capture did not c
 
 ```kotlin
 plugins {
+    id("com.google.devtools.ksp") version "2.3.15" // with Kotlin 2.5.0
     id("io.github.youndie.viddik") version "<VERSION>"
     id("io.github.youndie.viddik.android-matrix") version "<VERSION>"
 }
@@ -21,8 +22,8 @@ plugins {
 viddik { showroomTargets = true }
 ```
 
-Both ids are in one artifact, so give them the same version: Gradle loads that artifact once, and with two
-versions one of them decides for both. A version catalog makes that one line.
+Both viddik ids are in one artifact, so give them the same version: Gradle loads that artifact once, and
+with two versions one of them decides for both. A version catalog makes that one line.
 
 ```bash
 ./gradlew :yourModule:viddikAndroidMatrix                            # → build/reports/viddik-matrix/index.html
@@ -44,7 +45,7 @@ android.testoptions.manageddevices.emulator.gpu=host
 ```
 
 Nothing changes for `viddikVerify`, `viddikRecord` or the JVM goldens: the plugin adds device tests, a
-group of managed devices and two tasks, and none of them is wired into `check`.
+group of managed devices and [tasks of its own](#the-tasks), and none of them is wired into `check`.
 
 ## What it needs
 
@@ -195,8 +196,8 @@ says which fixture is being captured, which is what to look at when an emulator 
   the fixture's bounds — what SurfaceFlinger composited, so still the device's HWUI output. Not
   `View.draw()` into a software Bitmap: that is Skia's raster backend, and the column would differ from
   the reference because of the capture rather than the platform. Two differences remain: the capture
-  waits a fixed 250 ms for the frame to reach the screen, and a translucent pixel shows the window
-  background behind it instead of transparency.
+  waits 250 ms for the frame to reach the screen and is repeated until two in a row are the same, and a
+  translucent pixel shows the window background behind it instead of transparency.
 - Below 28, before each capture every Compose layer of the window is recorded again, twice, with a frame
   drawn after each pass (`invalidateDescendants()`). There a capture copies what is already on screen, and
   a layer drawn from another layer's recording without being told when it changes could be left a frame
@@ -214,9 +215,10 @@ says which fixture is being captured, which is what to look at when an emulator 
   is what the window drew around them. A sheet going under the status bar loses its rounded corners there. A
   dialog clear of them is left alone.
 - A fixture larger than the emulator's safe area is not captured, instead of being cut off, and its
-  cell says its size and the device's. It does not fail the test or the report. Pick a larger `device`, or give the fixture a size that fits. `Pixel 6` has about
-  817 dp of height to offer on API 34 and 36, a little more below them, since the system bars differ;
-  a suite of full-screen fixtures wants a taller profile.
+  cell says its size and the device's. It does not fail the test or the report. Pick a larger `device`, or
+  give the fixture a size that fits. `Pixel 6` has about 817 dp of height to offer on API 34 and 36, a
+  little more below them, since the system bars differ; a suite of full-screen fixtures wants a taller
+  profile.
 - Animations are switched off on the devices; a dark variant and a `@PreviewWrapper` theme arrive
   through the registry exactly as they do on the JVM.
 - A fixture with `captureAtMillis` ([fixtures.md](fixtures.md#content-that-never-settles-captureatmillis))
@@ -342,7 +344,7 @@ number of levels; restored from a CI artifact before the run, it works the same.
 
 ## Compose resources
 
-Compose Multiplatform 1.12 adds a task copying compose resources into the device-test APK, and that
+Compose Multiplatform has, from 1.12, a task copying compose resources into the device-test APK, and that
 task fails in any module that has device tests but not `androidResources { enable = true }` —
 with or without the matrix. Such a module packages no compose resources on Android to begin with, so
 the plugin turns that one task off rather than switching the module's resource processing on. A
